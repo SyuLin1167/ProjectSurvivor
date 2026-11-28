@@ -2412,6 +2412,11 @@ void VerifyFinalBoss()
             require(encounter.Started() && !encounter.Failed() && encounter.Health() == 600, "Safe boss spawn succeeds");
             auto boss = std::dynamic_pointer_cast<object::Enemy>(objects.GetObjForTag(object::ENEMY).back());
             releasedBoss = boss;
+            // 統合後のボス経路も通常敵と同じ円環APIを使う。安全性は以下でボスの実寸で検証する。
+            const auto ring = spawnPosition::Candidates(stationaryCenter, 480);
+            require(std::any_of(ring.begin(), ring.end(), [&](const auto& point) {
+                return point.Distance(boss->Center()) < 0.001f;
+            }), "Boss is selected from caravan-centered ring candidates");
             const auto bounds = config.VisualBounds(boss->Center());
             require(spawnPosition::Outside(boss->Center(), config, camera.VisibleRect()) &&
                 bounds.Left() >= 0 && bounds.Top() >= 0 && bounds.Right() <= world.WorldWidth && bounds.Bottom() <= world.WorldHeight,
