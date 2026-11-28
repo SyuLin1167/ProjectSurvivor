@@ -135,10 +135,10 @@ namespace object
         int candidateStart = 0;
         if (m_config.offscreen)
         {
-            // 24候補を7つずつずらし、同じ辺からの出現への偏りを抑える。
+            // 16方向の開始点を5つずつ巡回する。見送り時も同じ規則で進める。
             candidateCount = int(spawnPosition::CandidateCount);
-            candidateStart = m_direction;
-            m_direction = (m_direction + 7) % candidateCount;
+            candidateStart = m_direction * 2;
+            m_direction = (m_direction + 5) % int(spawnPosition::DirectionCount);
         }
         else
         {
@@ -163,7 +163,11 @@ namespace object
             const std::array<math::Vector2f, 3> directions{
                 math::Vector2f{1, 0}, math::Vector2f{1, -1}.Norm(), math::Vector2f{1, 1}.Norm()};
             const auto baseCenter = base.Center();
-            // 各方向は1回だけ調べる。必要数・空き枠に達したら終了し、追加抽選はしない。
+            // 候補生成はカメラ・敵種から独立し、1機会につき一度だけ行う。
+            std::array<math::Vector2f, spawnPosition::CandidateCount> candidates{};
+            if (m_config.offscreen)
+                candidates = spawnPosition::Candidates(baseCenter, m_config.distance);
+            // 各候補は1回だけ調べる。必要数・空き枠に達したら終了し、追加抽選はしない。
             for (int candidate = 0; candidate < candidateCount && generated < requested &&
                 centers.size() < static_cast<size_t>(limit); ++candidate)
             {
@@ -171,7 +175,6 @@ namespace object
                 math::Vector2f position;
                 if (m_config.offscreen)
                 {
-                    const auto candidates = spawnPosition::Candidates(view, baseCenter, next, m_config.distance);
                     position = candidates[(candidateStart + candidate) % candidateCount];
                 }
                 else

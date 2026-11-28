@@ -1485,6 +1485,33 @@ void VerifyOffscreenSpawning()
     }
     const auto enemies = files.jsonIO.Load("ProjectName/resources/data/EnemyConfig.json");
     const auto enemy = combat::EnemyConfig::FromJson(enemies);
+    // 候補はカメラに依存せず、拠点移動と同量だけ平行移動する。各方向の両距離帯を保持する。
+    const math::Vector2f origin{768, 2048}, shift{200, -100};
+    const auto ring = spawnPosition::Candidates(origin, shipped.distance);
+    const auto moved = spawnPosition::Candidates(origin + shift, shipped.distance);
+    for (size_t i = 0; i < ring.size(); ++i)
+    {
+        float expectedRadius = shipped.distance;
+        if (i % 2 != 0) expectedRadius += spawnPosition::RingWidth;
+        require(std::abs(ring[i].Distance(origin) - expectedRadius) < 0.001f &&
+            (moved[i] - ring[i]).Distance(shift) < 0.001f,
+            "Ring candidates preserve both radii and caravan translation");
+    }
+    // 中心だけが画面外でも、非対称な旧ラベルや余白が重なれば採用しない。
+    const shape::Rect sampleView{{0,0}, {1920,1080}};
+    auto smallVisual = enemy;
+    smallVisual.look = combat::EnemyConfig::Look::Normal;
+    require(spawnPosition::Outside({-80,540}, smallVisual, sampleView) &&
+        !spawnPosition::Outside({-80,540}, enemy, sampleView) &&
+        !spawnPosition::Outside({1950,540}, smallVisual, sampleView),
+        "Offscreen test uses complete visual bounds and margin");
+    // 速度差が小さい敵は後方から追いつけない。距離÷敵速度だけの判定へ戻さない。
+    auto slow = enemy;
+    slow.Speed = 94;
+    const shape::Rect target{{720,2016}, {96,64}};
+    require(spawnPosition::CanApproach({1408,2048}, slow, target, 80, 15000) &&
+        !spawnPosition::CanApproach({128,2048}, slow, target, 80, 15000),
+        "Pursuit estimate distinguishes ahead from behind a moving caravan");
     const auto world = ReadStageConfig();
     auto& dt = const_cast<float&>(gameSystem::FrameRate::GetDeltaTime());
     const float previousDt = dt;
@@ -1535,8 +1562,11 @@ void VerifyOffscreenSpawning()
         config.Validate();
         dt = 1.0f / fps;
         object::ObjectManager objects;
-        // 負荷fixtureだけHPを回復し続け、敗北で測定が途切れないようにする。
-        auto base = std::make_shared<object::MovingBase>(world, 1000, 1000);
+        // 負荷fixtureは敗北を避ける。将来用20体だけ終端を延長し、接近期限と容量を分離する。
+        // 現行60秒終端では円環候補の見送りで最大19体になる（Issue #82の旧/新比較）。
+        auto loadWorld = world;
+        if (limit == 20) loadWorld.TrialEndX = 15000;
+        auto base = std::make_shared<object::MovingBase>(loadWorld, 1000, 1000);
         objects.AddInitializedObject(base);
         object::EnemySpawner spawner(config, enemy, {world.WorldWidth, world.WorldHeight}, &enemies.at("alphaTypes"));
         math::Vector2f tracking = base->Center();

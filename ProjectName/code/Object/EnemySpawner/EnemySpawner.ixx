@@ -24,7 +24,7 @@ export namespace object
     {
         // ゲーム時間の秒数。初回待機と通常の出現周期を区別する。
         double interval = 4, firstDelay = 3;
-        float distance = 480;
+        float distance = 480; // classicは固定距離、offscreenは円環内半径（u）。
         int limit = 8;
         // 比較セット選択時だけ有効。未選択時は従来のEnemyConfigと固定周期・巡回を使う。
         std::optional<float> healthOverride;
