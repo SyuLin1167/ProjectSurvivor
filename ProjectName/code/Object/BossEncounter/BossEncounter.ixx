@@ -36,8 +36,8 @@ export namespace object
             const auto enemies = objects.GetObjForTag(ObjectTag::ENEMY);
             std::optional<math::Vector2f> best;
             float bestDistance = (std::numeric_limits<float>::max)();
-            // 通常生成と同じ周辺候補を使い、停止中の拠点へ最短で接近できる安全候補を選ぶ。
-            for (const auto position : spawnPosition::Candidates(view, center, m_config, 480))
+            // キャラバン中心の円環候補を使い、描画範囲等の採否判定はボス設定で行う。
+            for (const auto position : spawnPosition::Candidates(center, 480))
             {
                 const auto bounds = m_config.VisualBounds(position);
                 if (!spawnPosition::Outside(position, m_config, view) ||
