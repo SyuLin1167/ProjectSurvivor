@@ -513,4 +513,8 @@
     <ClCompile Include="..\code\Campaign\CampaignSession.cpp" />
   </ItemGroup>
   <ItemGroup><ClCompile Include="..\include\MyLib\FileSystem\FileIO\JsonValue.ixx" /></ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\code\Asset\EnemyIdle.ixx"><Filter>Asset</Filter></ClCompile>
+    <ClCompile Include="..\code\Asset\EnemyIdle.cpp"><Filter>Asset</Filter></ClCompile>
+  </ItemGroup>
 </Project>

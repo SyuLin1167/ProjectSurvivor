@@ -3,6 +3,7 @@
 import Object.GameObject;
 import Object.MovingBase;
 import Object.EnemyConfig;
+import Asset.EnemyIdle;
 
 /// <summary>
 /// オブジェクト関連
@@ -78,7 +79,11 @@ export namespace object
         /// <summary>追加個体の安全な生成位置選定に使う当たり判定半径を返す。</summary>
         /// <returns>ワールド単位の円半径。</returns>
         float Radius() const { return m_config.Radius; }
+        /// @brief 停止時にも保持する表示方向を取得する。
+        /// @return 現在のIdle方向。
+        enemyIdle::Direction Facing() const { return m_facing; }
     private:
+        enemyIdle::Direction m_facing = enemyIdle::Direction::E; // プール再構築時も右向きで開始。
         combat::EnemyConfig m_config; // 読込境界で検証した不変能力・外見。現在HPは別管理。
         double m_moveTime{}; // 追跡中のゲーム秒。新しいプール個体は0から開始する。
         /// <summary>拠点接触イベントから敵固有の間隔で被害を与える。1更新内の重複通知は無視する。</summary>

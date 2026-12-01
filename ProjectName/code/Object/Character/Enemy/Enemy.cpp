@@ -4,7 +4,7 @@
 module Object.Enemy;
 import MyLib.Math.Vector2;
 import GameSystem.Camera;
-import Asset.AlphaSprites;
+import Asset.EnemyIdle;
 import <algorithm>;
 import GameSystem.FrameRate;
 import <cmath>;
@@ -100,7 +100,13 @@ namespace object
 
     void Enemy::LateUpdate()
     {
-        m_pos = ColMgr().GetCollider(id)->GetColliderDef()->localPos;
+        const auto position = ColMgr().GetCollider(id)->GetColliderDef()->localPos;
+        if (m_config.look != combat::EnemyConfig::Look::Classic && m_config.look != combat::EnemyConfig::Look::Boss)
+        {
+            // 押し戻し後の実移動に合わせる。進めない接触中は前回の向きを保持する。
+            m_facing = enemyIdle::Quantize(position - m_pos, m_facing, enemyIdle::GetDefinition(m_config.look).eightDirections);
+        }
+        m_pos = position;
         // 全Colliderの帰還通知後に各敵の有効打を一度だけ精算する。
         // 非接触中も時計を進め、期限到達と接触が揃った更新でだけ攻撃する。
         if (gameSystem::FrameRate::Countdown(m_contactRemaining, m_deltaTime, true) && m_touching) OnBaseContact();
@@ -135,24 +141,12 @@ namespace object
                 DrawCircle(x, y, radius - 4, GetColor(255, 180, 55), FALSE);
                 DrawString(x - 16, y - 8, "BOSS", GetColor(255, 255, 255));
             }
-            else if (m_config.look == combat::EnemyConfig::Look::Charger)
-            {
-                // 追加素材なしでも識別できる紫の菱形。加速中は中心を白くし、32px範囲を守る。
-                const int x = int(sp.x), y = int(sp.y);
-                const auto color = GetColor(210, 80, 245);
-                DrawTriangle(x, y - 16, x + 16, y, x, y + 16, color, TRUE);
-                DrawTriangle(x, y - 16, x - 16, y, x, y + 16, color, TRUE);
-                unsigned int core = GetColor(65, 25, 95);
-                if (m_config.IsCharging(m_moveTime)) core = GetColor(255, 255, 255);
-                DrawCircle(x, y, 5, core, TRUE);
-            }
             else
             {
-                // 既存3種は共有シートから描画し、突進型の図形描画とは同時に実行しない。
-                auto sprite = alphaSprites::Sprite::Normal;
-                if (m_config.look == combat::EnemyConfig::Look::Runner) sprite = alphaSprites::Sprite::Runner;
-                if (m_config.look == combat::EnemyConfig::Look::Heavy) sprite = alphaSprites::Sprite::Heavy;
-                alphaSprites::Draw(sprite, int(sp.x) - 16, int(sp.y) - 16, 32);
+                enemyIdle::Draw(m_config.look, m_facing, sp);
+                // 既存の加速通知は残すが、輪郭線にして新素材の中央を塗りつぶさない。
+                if (m_config.look == combat::EnemyConfig::Look::Charger && m_config.IsCharging(m_moveTime))
+                    DrawCircle(int(sp.x), int(sp.y), 5, GetColor(255, 255, 255), FALSE);
             }
             return;
         }
