@@ -6,7 +6,6 @@ module Object.Map;
 
 import Scene.StageConfig;
 import GameSystem.Camera;
-import Asset.AlphaSprites;
 import GameSystem.Window;
 
 using namespace gameSystem;
@@ -35,16 +34,43 @@ namespace object
         const int endY = static_cast<int>((std::min)(m_stageConfig.WorldHeight, offset.y + screen.y));
         if (m_stageConfig.alphaCombat)
         {
-            // 共通タイルを可視範囲だけ敷き、拠点の街道は轍で示す。
-            for (int y = startY; y < endY; y += spacing)
-                for (int x = startX; x < endX; x += spacing)
+            // 敵の細い脚と競合しないよう、地面は青灰の大きな色面を基準にする。
+            // 本タイル制作前の表示基準。画面サイズで伸縮せず、32uのワールド格子に固定する。
+            constexpr int tile = 32;
+            const auto origin = camera.WorldToScreen(0, 0);
+            const auto edge = camera.WorldToScreen(m_stageConfig.WorldWidth, m_stageConfig.WorldHeight);
+            DrawBox(int(origin.x), int(origin.y), int(edge.x), int(edge.y), GetColor(29, 31, 35), TRUE);
+            const int firstColumn = (std::max)(0, int(offset.x) / tile);
+            const int lastColumn = (endX + tile - 1) / tile;
+            const int roadY = int(m_stageConfig.BaseCenter.y);
+            // 緩い路肩の幅変化を固定パターンで作る。細かいノイズと一直線の縁取りは避ける。
+            constexpr int shoulders[]{0, 0, 8, 8, 16, 8, 8, 0, -8, -8, 0, 8, 0, 0, -8, 0};
+            for (int column = firstColumn; column < lastColumn; ++column)
+            {
+                const int x = column * tile;
+                const int top = roadY - 96 - shoulders[column % 16];
+                const int bottom = roadY + 96 + shoulders[(column + 7) % 16];
+                const auto p = camera.WorldToScreen(float(x), float(top));
+                const int right = int(camera.WorldToScreen(float((std::min)(x + tile, int(m_stageConfig.WorldWidth))), 0).x);
+                const int lower = int(camera.WorldToScreen(0, float(bottom)).y);
+                // 土が荒野へ薄く混ざる3段階の低コントラストな路肩。中央は静かな踏み固めた土。
+                DrawBox(int(p.x), int(p.y)-24, right, lower+24, GetColor(32, 33, 36), TRUE);
+                DrawBox(int(p.x), int(p.y)-8, right, lower+8, GetColor(37, 36, 37), TRUE);
+                DrawBox(int(p.x), int(p.y)+8, right, lower-8, GetColor(43, 40, 39), TRUE);
+                // 轍を線で連続させず、所々に幅のある擦れ跡を残す。
+                if (column % 7 < 3)
                 {
-                    const auto p = camera.WorldToScreen(float(x), float(y));
-                    alphaSprites::Draw(alphaSprites::Sprite::Ground, int(p.x), int(p.y), spacing);
+                    const auto wear = camera.WorldToScreen(float(x), float(roadY - 32 + (column % 3) * 16));
+                    DrawBox(int(wear.x), int(wear.y), right, int(wear.y)+8, GetColor(45, 42, 40), TRUE);
                 }
-            const auto road = camera.WorldToScreen(0, m_stageConfig.BaseCenter.y);
-            for (int track : {-22, 22})
-                DrawLine(0, int(road.y) + track, int(screen.x), int(road.y) + track, GetColor(92, 81, 57), 3);
+                // 道の外だけに疎らな風化石を置く。毎タイルの草や装飾は描かない。
+                if (column % 13 == 4)
+                {
+                    const auto stone = camera.WorldToScreen(float(x), float(roadY - 192 - (column % 3) * tile));
+                    DrawBox(int(stone.x), int(stone.y), int(stone.x)+16, int(stone.y)+5, GetColor(40, 41, 43), TRUE);
+                    DrawBox(int(stone.x)+4, int(stone.y)-3, int(stone.x)+12, int(stone.y), GetColor(43, 43, 44), TRUE);
+                }
+            }
             return;
         }
         for (int x = startX; x <= endX; x += spacing)
