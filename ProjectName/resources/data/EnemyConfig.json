@@ -2,7 +2,7 @@
     "health": 30,
     "radius": 16,
     "speed": 120,
-    "idleScale": 2.0,
+    "idleScale": 1.5,
     "alphaTypes": {
         "runner": { "health": 10, "speed": 176 },
         "heavy": { "health": 40, "speed": 94 },
