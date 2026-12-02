@@ -93,8 +93,8 @@ export namespace enemyIdle
     /// @brief Play生成時に必要な原本だけを非同期読込する。所有・失敗報告は既存基盤に委ねる。
     void Load();
     /// @brief 32px原本を中心基準でPoint描画する。描画モードは呼び出し前へ戻す。
-    /// @param look 通常4種の外見。
+    /// @param config 通常4種の外見と入力境界で検証済みの表示倍率。
     /// @param direction 量子化済みの方向。
-    /// @param center 画面上のCollider中心。画像左上は中心から16px左上。
-    void Draw(combat::EnemyConfig::Look look, Direction direction, math::Vector2f center);
+    /// @param center 画面上のCollider中心。キャンバス中心を一致させる。
+    void Draw(const combat::EnemyConfig& config, Direction direction, math::Vector2f center);
 }

@@ -2511,6 +2511,39 @@ void VerifyFinalBoss()
 void VerifyEnemyIdle()
 {
     using namespace enemyIdle;
+    auto source = json::parse(std::ifstream("ProjectName/resources/data/EnemyConfig.json"));
+    const math::Vector2f center{100, 100};
+    for (float scale : {1.0f, 1.5f, 2.0f})
+    {
+        source["idleScale"] = scale;
+        const auto config = combat::EnemyConfig::FromJson(source);
+        object::EnemyCatalog catalog(config, &source.at("alphaTypes"), {0,1,2,3});
+        for (int type = 0; type < 4; ++type)
+        {
+            const auto& enemy = catalog.Next();
+            const auto bounds = enemy.VisualBounds(center);
+            require(enemy.idleScale == scale && enemy.Radius == 16 &&
+                bounds.Center() == center && bounds.size == math::Vector2f{32 * scale, 32 * scale},
+                "All four types share visual scale without collider change");
+            const shape::Rect view{{0,0}, {1920,1080}};
+            const float edge = 48 + 16 * scale;
+            require(spawnPosition::Outside({-edge-1,540}, enemy, view) &&
+                !spawnPosition::Outside({-edge+1,540}, enemy, view), "Scaled sprite respects offscreen margin");
+            catalog.Registered();
+        }
+        auto boss = config;
+        boss.look = combat::EnemyConfig::Look::Boss;
+        boss.Radius = 48;
+        require(boss.VisualBounds(center).size == math::Vector2f{96,96}, "Boss ignores Idle scaling");
+        require(config.VisualBounds(center).size == math::Vector2f{128,64}, "Classic bounds ignore Idle scaling");
+    }
+    source.erase("idleScale");
+    require(combat::EnemyConfig::FromJson(source).idleScale == 1, "Legacy JSON retains original scale");
+    source["idleScale"] = 0;
+    bool rejected = false;
+    try { combat::EnemyConfig::FromJson(source); }
+    catch (const std::exception&) { rejected = true; }
+    require(rejected, "Invalid visual scale rejected at input boundary");
     const math::Vector2f vectors[]{{0,-1},{1,-1},{1,0},{1,1},{0,1},{-1,1},{-1,0},{-1,-1}};
     for (int index = 0; index < 8; ++index)
     {

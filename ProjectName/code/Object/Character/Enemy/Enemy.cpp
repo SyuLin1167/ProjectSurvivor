@@ -143,7 +143,7 @@ namespace object
             }
             else
             {
-                enemyIdle::Draw(m_config.look, m_facing, sp);
+                enemyIdle::Draw(m_config, m_facing, sp);
                 // 既存の加速通知は残すが、輪郭線にして新素材の中央を塗りつぶさない。
                 if (m_config.look == combat::EnemyConfig::Look::Charger && m_config.IsCharging(m_moveTime))
                     DrawCircle(int(sp.x), int(sp.y), 5, GetColor(255, 255, 255), FALSE);

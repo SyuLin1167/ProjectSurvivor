@@ -25,16 +25,17 @@ namespace enemyIdle
         }
     }
 
-    void Draw(combat::EnemyConfig::Look look, Direction direction, math::Vector2f center)
+    void Draw(const combat::EnemyConfig& config, Direction direction, math::Vector2f center)
     {
-        const auto& definition = GetDefinition(look);
+        const auto& definition = GetDefinition(config.look);
         const auto frame = SelectFrame(direction, definition.mirrorLeft);
         const auto handle = gameSystem::AppCtx::AssetMgr().Fetch<asset::Graph>()->GetHandle(Name(definition, frame.source));
         const int previousMode = GetDrawMode();
         SetDrawMode(DX_DRAWMODE_NEAREST);
         // キャンバス中心(16,16)を固定し、接地行29は反転後も同じ高さに保つ。
-        // 全32px枠を既存VisualBoundsに収めるため、Colliderや画面外生成条件を変えない。
-        DrawRotaGraph3(int(center.x), int(center.y), 16, 16, 1.0, 1.0, 0.0, handle, TRUE, frame.reverseX, FALSE);
+        // VisualBoundsと同じ倍率で全枠を拡大する。Colliderは拡大しない。
+        DrawRotaGraph3(int(center.x), int(center.y), 16, 16, config.idleScale, config.idleScale,
+            0.0, handle, TRUE, frame.reverseX, FALSE);
         SetDrawMode(previousMode);
     }
 }

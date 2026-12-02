@@ -22,6 +22,7 @@ export namespace combat
         float Speed{};  // u/s
         enum class Look { Classic, Normal, Runner, Heavy, Charger, Boss };
         Look look{Look::Classic};
+        float idleScale = 1.0f; // 通常4種の表示倍率。旧JSONは等倍を維持し、Colliderとは独立。
         float chargeMultiplier = 1; // 通常速度に対する加速倍率。1なら従来の追跡のみ。
         double chargeWait = 3, chargeDuration = 0.6; // 通常移動と加速を交互に繰り返すゲーム秒。
 
@@ -59,7 +60,11 @@ export namespace combat
         shape::Rect VisualBounds(math::Vector2f center) const
         {
             if (look == Look::Boss) return {center - math::Vector2f{Radius, Radius}, {Radius * 2, Radius * 2}};
-            if (look != Look::Classic) return {center - math::Vector2f{16, 16}, {32, 32}};
+            if (look != Look::Classic)
+            {
+                const float halfSize = 16 * idleScale;
+                return {center - math::Vector2f{halfSize, halfSize}, {halfSize * 2, halfSize * 2}};
+            }
             // 旧ENEMYラベルは右と上へ張り出すため、本体円より広く確保する。
             return {center - math::Vector2f{Radius, Radius * 2},
                 {(std::max)(Radius * 2, 128.0f), (std::max)(Radius * 3, 64.0f)}};
@@ -93,6 +98,10 @@ export namespace combat
             c.Health = file::jsonValue::Read<float>(data, "health");
             c.Radius = file::jsonValue::Read<float>(data, "radius");
             c.Speed = file::jsonValue::Read<float>(data, "speed");
+            // 表示とスポーン判定へ同じ検証済み倍率を渡す。更新中には再読込しない。
+            c.idleScale = file::jsonValue::ReadOptional<float>(data, "idleScale",
+                [](float value) { return value == 1.0f || value == 1.5f || value == 2.0f; },
+                "must be 1.0, 1.5 or 2.0").value_or(1.0f);
             // #19の比較限定でHP20を許可する。基準HP30を維持し、中間値や段階変化は許可しない。
             if ((c.Health != 30 && c.Health != 20) || c.Radius != 16 || !std::isfinite(c.Speed) ||
                 c.Speed < 100 || c.Speed > 140)
