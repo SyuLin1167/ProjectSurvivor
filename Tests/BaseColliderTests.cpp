@@ -18,6 +18,7 @@ import GameSystem.CameraGeometry;
 import MyLib.Math.Vector2;
 import MyLib.Shape.Rect;
 import Object.Enemy;
+import Asset.EnemyIdle;
 import Object.Player;
 import Scene.StageConfig;
 import Expedition.ExpeditionState;
@@ -183,7 +184,8 @@ void VerifyEnemyPursuit()
         const bool changed = scenario == 3;
         const int fps = scenario == 0 ? 30 : scenario == 2 ? 120 : 60;
         if (changed) data["speed"] = 140;
-        const auto config = combat::EnemyConfig::FromJson(data);
+        auto config = combat::EnemyConfig::FromJson(data);
+        config.look = combat::EnemyConfig::Look::Normal;
         dt = 1.0f / fps;
         object::ObjectManager objects;
         auto* base = new object::MovingBase(ReadStageConfig());
@@ -195,9 +197,11 @@ void VerifyEnemyPursuit()
         auto enemies = objects.GetObjForTag(object::ENEMY);
         std::weak_ptr<object::GameObject> removed = enemies.front();
         const auto start = enemies.front()->AccessPos().NowPos();
+        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing() == enemyIdle::Direction::E, "New enemy starts facing east");
         require(start == positions.front(), "Explicit spawn center reaches actual Enemy");
         for (int frame = 0; frame < fps; ++frame) objects.Update();
         const auto end = enemies.front()->AccessPos().NowPos();
+        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing() == enemyIdle::Direction::W, "Actual collider displacement changes facing west");
         const float displacement = (end - start).Length();
         require(std::abs(displacement - config.Speed) < 0.1f, "Enemy speed uses elapsed seconds");
         require(std::abs(base->Center().x - 848) < 0.1f, "Enemy does not obstruct caravan");
@@ -216,8 +220,10 @@ void VerifyEnemyPursuit()
         // 参照先だけを消して、弱参照が失効した後も残りの敵を更新できることを確認する。
         objects.RemoveObject(base);
         const auto stopped = enemies.front()->AccessPos().NowPos();
+        const auto stoppedFacing = std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing();
         for (int frame = 0; frame < fps; ++frame) objects.Update();
         require((enemies.front()->AccessPos().NowPos() - stopped).Length() == 0, "Missing target stops pursuit");
+        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing() == stoppedFacing, "Stationary enemy retains facing");
         enemies.clear(); // Managerより前にテスト側の共有参照を解放する。
     }
     dt = previousDt;
@@ -2501,8 +2507,78 @@ void VerifyFinalBoss()
     gameSystem::AppCtx::Deactivate();
     std::cout << "PASS: final boss safety, stopped-base damage, growth/item attack, lifetime and defeat priority\n";
 }
+/// @brief 方向量子化・原本選択を確認し、個別左向き素材への切替も保つ。
+void VerifyEnemyIdle()
+{
+    using namespace enemyIdle;
+    auto source = json::parse(std::ifstream("ProjectName/resources/data/EnemyConfig.json"));
+    const math::Vector2f center{100, 100};
+    for (float scale : {1.0f, 1.5f, 2.0f})
+    {
+        source["idleScale"] = scale;
+        const auto config = combat::EnemyConfig::FromJson(source);
+        object::EnemyCatalog catalog(config, &source.at("alphaTypes"), {0,1,2,3});
+        for (int type = 0; type < 4; ++type)
+        {
+            const auto& enemy = catalog.Next();
+            const auto bounds = enemy.VisualBounds(center);
+            require(enemy.idleScale == scale && enemy.Radius == 16 &&
+                bounds.Center() == center && bounds.size == math::Vector2f{32 * scale, 32 * scale},
+                "All four types share visual scale without collider change");
+            const shape::Rect view{{0,0}, {1920,1080}};
+            const float edge = 48 + 16 * scale;
+            require(spawnPosition::Outside({-edge-1,540}, enemy, view) &&
+                !spawnPosition::Outside({-edge+1,540}, enemy, view), "Scaled sprite respects offscreen margin");
+            catalog.Registered();
+        }
+        auto boss = config;
+        boss.look = combat::EnemyConfig::Look::Boss;
+        boss.Radius = 48;
+        require(boss.VisualBounds(center).size == math::Vector2f{96,96}, "Boss ignores Idle scaling");
+        require(config.VisualBounds(center).size == math::Vector2f{128,64}, "Classic bounds ignore Idle scaling");
+    }
+    source.erase("idleScale");
+    require(combat::EnemyConfig::FromJson(source).idleScale == 1, "Legacy JSON retains original scale");
+    source["idleScale"] = 0;
+    bool rejected = false;
+    try { combat::EnemyConfig::FromJson(source); }
+    catch (const std::exception&) { rejected = true; }
+    require(rejected, "Invalid visual scale rejected at input boundary");
+    const math::Vector2f vectors[]{{0,-1},{1,-1},{1,0},{1,1},{0,1},{-1,1},{-1,0},{-1,-1}};
+    for (int index = 0; index < 8; ++index)
+    {
+        const auto direction = static_cast<Direction>(index);
+        require(Quantize(vectors[index], Direction::E, true) == direction, "Eight direction quantization");
+        const auto separate = SelectFrame(direction, false);
+        require(separate.source == direction && !separate.reverseX, "Individual left PNG remains supported");
+    }
+    require(SelectFrame(Direction::W, true).source == Direction::E && SelectFrame(Direction::W, true).reverseX, "W mirrors E");
+    require(SelectFrame(Direction::NW, true).source == Direction::NE && SelectFrame(Direction::NW, true).reverseX, "NW mirrors NE");
+    require(SelectFrame(Direction::SW, true).source == Direction::SE && SelectFrame(Direction::SW, true).reverseX, "SW mirrors SE");
+    require(Quantize({1,0.4141f}, Direction::N, true) == Direction::E &&
+        Quantize({1,0.4143f}, Direction::N, true) == Direction::SE, "Eight direction boundary");
+    require(Quantize({1,0.99f}, Direction::N, false) == Direction::E &&
+        Quantize({1,1}, Direction::N, false) == Direction::S &&
+        Quantize({-1,0}, Direction::N, false) == Direction::W &&
+        Quantize({0,-1}, Direction::E, false) == Direction::N, "Four direction dominant axis and tie");
+    require(Quantize({}, Direction::NW, true) == Direction::NW, "Stationary facing retained");
+    int loaded = 0;
+    for (const auto& definition : definitions)
+        for (int index = 0; index < 8; ++index)
+        {
+            if (!definition.eightDirections && index % 2 != 0) continue;
+            const auto frame = SelectFrame(static_cast<Direction>(index), definition.mirrorLeft);
+            if (frame.reverseX) continue;
+            require(std::filesystem::exists("ProjectName/resources/assets/enemies/idle/" + Name(definition, frame.source) + ".png"), "Required Idle PNG exists");
+            ++loaded;
+        }
+    require(loaded == 16, "Four types load sixteen originals");
+    std::cout << "PASS: enemy Idle directions, mirror selection, stationary facing and sixteen assets\n";
+}
+
 int main() try
 {
+    VerifyEnemyIdle();
     VerifyJsonValue();
     VerifyCategoryLifetime();
     VerifyContactResolution();

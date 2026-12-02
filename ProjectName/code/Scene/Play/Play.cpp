@@ -23,6 +23,7 @@ import Object.MovingBase;
 import GameSystem.Camera;
 import GameSystem.FrameRate;
 import Asset.AlphaSprites;
+import Asset.EnemyIdle;
 import AppContext;
 
 using namespace gameSystem;
@@ -94,6 +95,7 @@ namespace scene
         {
             m_drops.emplace(m_objManager->Colliders());
             alphaSprites::Load();
+            enemyIdle::Load();
         }
     }
 
