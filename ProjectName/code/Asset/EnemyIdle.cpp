@@ -2,6 +2,7 @@
 #include <DxLib.h>
 module Asset.EnemyIdle;
 import Asset.Graph;
+import Asset.Animation;
 import AppContext;
 
 namespace enemyIdle
@@ -10,12 +11,13 @@ namespace enemyIdle
     {
         auto& assets = gameSystem::AppCtx::AssetMgr();
         auto* graph = assets.Fetch<asset::Graph>();
-        // 個別PNGの所有は既存Graphに任せ、全個体で4ハンドルを共有する。
-        for (int index = 0; index < WalkPlayback::FrameCount; ++index)
+        // Animation内のDivisionGraphが32pxに分割して所有し、全個体で共有する。
+        // Retryで同じハンドルを再作成せず、既存Animatorの参照先を維持する。
+        auto* animations = assets.Fetch<asset::Animation>();
+        if (!animations->GetAnim(WalkKey).first)
         {
-            const auto name = WalkName(index);
-            if (graph->GetHandle(name) < 0)
-                assets.LoadAsync<asset::Graph>(name, "enemies/walk/" + name + ".png");
+            assets.LoadAsync<asset::Animation>(WalkKey, "enemies/walk/" + WalkKey + ".png");
+            animations->CreateAnim(WalkDefinition());
         }
         for (const auto& definition : definitions)
         {
@@ -32,25 +34,18 @@ namespace enemyIdle
         }
     }
 
-    void Draw(const combat::EnemyConfig& config, Direction direction, math::Vector2f center, int walkFrame)
+    void Draw(const combat::EnemyConfig& config, Direction direction, math::Vector2f center)
     {
         const auto& definition = GetDefinition(config.look);
         const auto frame = SelectFrame(direction, definition.mirrorLeft);
-        auto name = Name(definition, frame.source);
-        bool reverseX = frame.reverseX;
-        if (walkFrame >= 0)
-        {
-            name = WalkName(walkFrame);
-            // WalkはEのみ。Idleの個別左画像設定とは独立してWへ水平反転する。
-            reverseX = direction == Direction::W;
-        }
+        const auto name = Name(definition, frame.source);
         const auto handle = gameSystem::AppCtx::AssetMgr().Fetch<asset::Graph>()->GetHandle(name);
         const int previousMode = GetDrawMode();
         SetDrawMode(DX_DRAWMODE_NEAREST);
         // キャンバス中心(16,16)を固定し、接地行29は反転後も同じ高さに保つ。
         // VisualBoundsと同じ倍率で全枠を拡大する。Colliderは拡大しない。
         DrawRotaGraph3(int(center.x), int(center.y), 16, 16, config.idleScale, config.idleScale,
-            0.0, handle, TRUE, reverseX, FALSE);
+            0.0, handle, TRUE, frame.reverseX, FALSE);
         SetDrawMode(previousMode);
     }
 }

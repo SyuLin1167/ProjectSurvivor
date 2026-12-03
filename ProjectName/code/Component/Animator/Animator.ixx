@@ -1,4 +1,4 @@
-export module Component.Animator;
+﻿export module Component.Animator;
 
 import <string>;
 import <memory>;
@@ -95,13 +95,31 @@ export namespace component
         /// </summary>
         void Draw() override;
 
+        /// <summary>反転状態を直接指定する。再生位置は変えない。</summary>
+        /// <param name="animName">登録済みのアニメーション名。</param>
+        /// <param name="reverseX">水平反転する場合true。</param>
+        void SetFlipX(const std::string& animName, bool reverseX);
+        /// <summary>現在の水平反転状態を返す。</summary>
+        /// <param name="animName">登録済みのアニメーション名。</param>
+        /// <returns>水平反転中ならtrue。</returns>
+        bool IsFlipped(const std::string& animName) const { return m_states.at(animName).turnFrag; }
+        /// <summary>描画対象のフレーム番号を返す。</summary>
+        /// <param name="animName">登録済みのアニメーション名。</param>
+        /// <returns>再生・一時停止中の0始まり番号。停止・非表示なら-1。</returns>
+        int FrameIndex(const std::string& animName) const;
+        /// <summary>再生中の画像を中心基準・Pointで描画する。時計は進めない。</summary>
+        /// <param name="center">画面上のキャンバス中心。</param>
+        /// <param name="scale">入力境界で検証済みの正の表示倍率。</param>
+        void DrawAt(math::Vector2f center, float scale);
+
+
     private:
         /// <summary>
         /// アニメーションの再生情報
         /// </summary>
         struct AnimPlayState
         {
-            float nowFrame = 0;
+            double nowFrame = 0; // フレーム単位の端数。ループでも持ち越す。
             AnimState animState = AnimState::STOP;
             bool isReverce = false;
             bool turnFrag = false;
