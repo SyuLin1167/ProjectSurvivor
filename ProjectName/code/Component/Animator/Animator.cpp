@@ -1,4 +1,4 @@
-module;
+﻿module;
 
 #include <DxLib.h>
 
@@ -7,6 +7,7 @@ module Component.Animator;
 import AppContext;
 import Asset.Animation;
 import GameSystem.Camera;
+import <cmath>;
 
 using namespace gameSystem;
 
@@ -30,7 +31,7 @@ namespace component
         if (m_states.find(animName) == m_states.end())
         {
             AnimPlayState state;
-            auto& anim = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(animName).second;
+            const auto& anim = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(animName).second;
             state.nowFrame = anim.startFrame;
             m_states.emplace(animName, state);
         }
@@ -71,8 +72,9 @@ namespace component
         }
         playState.animState = asset::AnimState::STOP;
 
-        auto& anim = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(animName).second;
+        const auto& anim = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(animName).second;
         playState.nowFrame = anim.startFrame;
+        playState.isReverce = false;
     }
 
     void Animator::SwitchAnim(const std::string& issueName, const std::string& targetName)
@@ -94,7 +96,7 @@ namespace component
             }
 
             // フレーム更新
-            auto& anim = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(animName).second;
+            const auto& anim = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(animName).second;
             playState.nowFrame += (!playState.isReverce ? anim.animationSpeed : -anim.animationSpeed) * deltaTime;
 
             // 再生終了した場合
@@ -103,7 +105,9 @@ namespace component
                 // ループは開始地点、ピンポンは反転用フラグを反転し終了地点へフレームを移動
                 if (anim.type == asset::AnimType::LOOP)
                 {
-                    playState.nowFrame = anim.startFrame;
+                    // 端数を捨てると30/60/120fpsで周期が変わるため、超過分を残す。
+                    playState.nowFrame = anim.startFrame + std::fmod(
+                        playState.nowFrame - anim.startFrame, anim.endFrame - anim.startFrame);
                 }
                 else if (anim.type == asset::AnimType::PINGPONG)
                 {
@@ -123,6 +127,34 @@ namespace component
         }
     }
 
+    void Animator::SetFlipX(const std::string& animName, bool reverseX)
+    {
+        m_states.at(animName).turnFrag = reverseX;
+    }
+
+    int Animator::FrameIndex(const std::string& animName) const
+    {
+        const auto& state = m_states.at(animName);
+        if (state.enable || state.animState == AnimState::STOP) return -1;
+        return static_cast<int>(state.nowFrame);
+    }
+
+    void Animator::DrawAt(math::Vector2f center, float scale)
+    {
+        const int previousMode = GetDrawMode();
+        SetDrawMode(DX_DRAWMODE_NEAREST);
+        for (const auto& [name, state] : m_states)
+        {
+            const int frame = FrameIndex(name);
+            // Stopは再生位置を戻すだけの既存API。中心描画では停止画像を残さない。
+            if (frame < 0) continue;
+            const auto anim = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(name);
+            DrawRotaGraph3(int(center.x), int(center.y), int(anim.second.size.x / 2),
+                int(anim.second.size.y / 2), scale, scale, 0, anim.first[frame], TRUE, state.turnFrag, FALSE);
+        }
+        SetDrawMode(previousMode);
+    }
+
     void Animator::Draw()
     {
         // 現在所持している再生情報を一斉描画
@@ -133,7 +165,7 @@ namespace component
                 continue;
             }
             const math::Vector2f sp = Camera::Instance().WorldToScreen(m_owner->AccessPos().NowPos());
-            auto& anim = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(animName);
+            const auto& anim = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(animName);
             auto pos = sp + anim.second.size.Half();
             DrawRotaGraphF(pos.x, pos.y, 1, 0, anim.first[(size_t)playState.nowFrame], true, playState.turnFrag);
         }

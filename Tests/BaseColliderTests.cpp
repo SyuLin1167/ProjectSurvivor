@@ -19,6 +19,8 @@ import MyLib.Math.Vector2;
 import MyLib.Shape.Rect;
 import Object.Enemy;
 import Asset.EnemyIdle;
+import Asset.Animation;
+import Component.Animator;
 import Object.Player;
 import Scene.StageConfig;
 import Expedition.ExpeditionState;
@@ -54,6 +56,14 @@ import UI.PlayHud;
 import UI.DisplayElements;
 import UI.UIManager;
 import <stdexcept>;
+
+/// <summary>描画なしの回帰用コンテキストに、本番と同じWalk再生定義を登録する。</summary>
+void ActivateTestContext()
+{
+    gameSystem::AppCtx::Activate();
+    // 画像ハンドルは実画面で検証する。ここでは本番Animatorの時計・遷移を検証する。
+    gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(enemyIdle::WalkDefinition());
+}
 
 /// @brief 各ケースが用意した現在のJSONから、本番と同じ検証済み設定を得る。
 /// @return テスト中のステージ設定。
@@ -160,7 +170,7 @@ void VerifyContactResolution()
 /// <summary>実Enemy/ObjectManagerで追跡、対象消失、シーン単位の破棄を検証する。</summary>
 void VerifyEnemyPursuit()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     auto& files = gameSystem::AppCtx::FileSystem();
     std::filesystem::create_directories(files.GetDataDir());
     std::filesystem::copy_file("ProjectName/resources/data/Phase1Config.json",
@@ -198,10 +208,12 @@ void VerifyEnemyPursuit()
         std::weak_ptr<object::GameObject> removed = enemies.front();
         const auto start = enemies.front()->AccessPos().NowPos();
         require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing() == enemyIdle::Direction::E, "New enemy starts facing east");
+        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->WalkFrame() == -1, "New enemy has no old Walk state");
         require(start == positions.front(), "Explicit spawn center reaches actual Enemy");
         for (int frame = 0; frame < fps; ++frame) objects.Update();
         const auto end = enemies.front()->AccessPos().NowPos();
         require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing() == enemyIdle::Direction::W, "Actual collider displacement changes facing west");
+        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->WalkFrame() >= 0, "Actual west pursuit plays Walk");
         const float displacement = (end - start).Length();
         require(std::abs(displacement - config.Speed) < 0.1f, "Enemy speed uses elapsed seconds");
         require(std::abs(base->Center().x - 848) < 0.1f, "Enemy does not obstruct caravan");
@@ -224,6 +236,7 @@ void VerifyEnemyPursuit()
         for (int frame = 0; frame < fps; ++frame) objects.Update();
         require((enemies.front()->AccessPos().NowPos() - stopped).Length() == 0, "Missing target stops pursuit");
         require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing() == stoppedFacing, "Stationary enemy retains facing");
+        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->WalkFrame() == -1, "Actual stopped enemy returns to Idle");
         enemies.clear(); // Managerより前にテスト側の共有参照を解放する。
     }
     dt = previousDt;
@@ -234,7 +247,7 @@ void VerifyEnemyPursuit()
 /// <summary>実Player/Enemyで自動攻撃の選択、間隔、撃破、再試行を検証する。</summary>
 void VerifyAutoAttack()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     auto& files = gameSystem::AppCtx::FileSystem();
     for (const auto name : {"Phase1Config.json", "PlayerAttackConfig.json"})
         std::filesystem::copy_file(std::filesystem::path("ProjectName/resources/data") / name,
@@ -431,7 +444,7 @@ void VerifyAutoAttack()
 /// <summary>実Collider・敵・拠点で接触攻撃の間隔、複数敵、破棄と撃破優先を確認する。</summary>
 void VerifyContactDamage()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     auto& files = gameSystem::AppCtx::FileSystem();
     const auto config = combat::EnemyConfig::FromJson(files.jsonIO.Load("ProjectName/resources/data/EnemyConfig.json"));
     auto& dt = const_cast<float&>(gameSystem::FrameRate::GetDeltaTime());
@@ -616,7 +629,7 @@ void VerifySimulationTime()
 /// <summary>実ObjectManagerを繰り返し生成し、敵・HP・攻撃間隔・参照・カメラの初期状態を確認する。</summary>
 void VerifyFreshPlayObjects()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     auto& files = gameSystem::AppCtx::FileSystem();
     const auto config = combat::EnemyConfig::FromJson(files.jsonIO.Load("ProjectName/resources/data/EnemyConfig.json"));
     auto& dt = const_cast<float&>(gameSystem::FrameRate::GetDeltaTime());
@@ -696,7 +709,7 @@ void VerifyStageEnd()
             "R interrupts unfinished play without a win or defeat");
     }
 
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     auto& files = gameSystem::AppCtx::FileSystem();
     PrepareCampaignFixture();
     std::filesystem::copy_file("ProjectName/resources/data/EnemyConfig.json",
@@ -924,7 +937,7 @@ private:
 /// <summary>C0/C1の数切替、異方向生成、空き枠と安全候補による部分生成を検証する。</summary>
 void VerifyStagedCount()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     auto& files = gameSystem::AppCtx::FileSystem();
     auto data = files.jsonIO.Load("ProjectName/resources/data/EnemySpawnConfig.json");
     data["balanceSet"] = "candidate";
@@ -1043,7 +1056,7 @@ void VerifyStagedCount()
 /// <summary>#19の候補設定、境界周期、固定シード、安全候補と見送り後の再現性を検証する。</summary>
 void VerifyBalanceSet()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     auto& files = gameSystem::AppCtx::FileSystem();
     auto source = files.jsonIO.Load("ProjectName/resources/data/EnemySpawnConfig.json");
     const auto baseline = object::EnemySpawnConfig::FromJson(source);
@@ -1159,7 +1172,7 @@ void VerifyBalanceSet()
 /// <summary>承認された出現条件と実個体の寿命・接近・負荷を既存基盤で確認する。</summary>
 void VerifyEnemySpawning()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     auto& files = gameSystem::AppCtx::FileSystem();
     const auto enemy = combat::EnemyConfig::FromJson(files.jsonIO.Load("ProjectName/resources/data/EnemyConfig.json"));
     const auto source = files.jsonIO.Load("ProjectName/resources/data/EnemySpawnConfig.json");
@@ -1463,7 +1476,7 @@ void VerifyHudAndPlayerContact()
 /// <summary>描画なしで画面外条件・上限到達・探索時の供給・占有寿命を実生成経路で検証する。</summary>
 void VerifyOffscreenSpawning()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     auto& files = gameSystem::AppCtx::FileSystem();
     const auto source = files.jsonIO.Load("ProjectName/resources/data/EnemySpawnConfig.json");
     const auto questData = files.jsonIO.Load("ProjectName/resources/data/Quests/Pilgrim.json");
@@ -1771,7 +1784,7 @@ void VerifyProgression()
         catch (const std::exception&) { rejected = true; }
         require(rejected, "Invalid curve increment rejected without coercion");
     }
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     object::ObjectManager objects;
     auto world = ReadStageConfig();
     object::Player* player = new object::Player(world, combat::PlayerAttackConfig{160, 10, 0.5f});
@@ -1874,7 +1887,7 @@ std::shared_ptr<scene::Play> LoadExpeditionPlay(scene::SceneCmd command)
 /// <summary>固定DAGと進入報酬の境界を確認する。経路探索や別テスト基盤は導入しない。</summary>
 void VerifyExpeditionMap()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     using namespace expedition;
     using enum NodeKind;
     const auto& map = DefaultMap();
@@ -1951,7 +1964,7 @@ void VerifyExpeditionMap()
 }
 void VerifyExpedition()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     PrepareCampaignFixture();
     auto& files = gameSystem::AppCtx::FileSystem();
     // C1回帰で変更した実行用コピーを配布依頼へ戻す。利用者の攻略記録は使わない。
@@ -2110,7 +2123,7 @@ void VerifyExpedition()
 /// <summary>実保存・再読込とTitleの確認経路を検証し、利用者のLocalAppDataは使わない。</summary>
 void VerifyCampaign()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     auto& record = gameSystem::AppCtx::Campaign();
     const auto path = std::filesystem::absolute(L".verification/攻略記録/campaign.json");
     std::filesystem::create_directories(path.parent_path());
@@ -2250,7 +2263,7 @@ void VerifyJsonValue()
 /// <summary>配布5区間の巡回を実Spawnerへ渡し、見送り・プール再利用・突進の時間積分を検証する。</summary>
 void VerifyQuestEnemyComposition()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     auto& files = gameSystem::AppCtx::FileSystem();
     const auto data = files.jsonIO.Load("ProjectName/resources/data/EnemyConfig.json");
     const auto enemy = combat::EnemyConfig::FromJson(data);
@@ -2380,7 +2393,7 @@ void VerifyQuestEnemyComposition()
 /// <summary>停止対象へのボス出現・追跡・被弾・自動攻撃と終了条件を既存の実オブジェクトで検証する。</summary>
 void VerifyFinalBoss()
 {
-    gameSystem::AppCtx::Activate();
+    ActivateTestContext();
     auto& files = gameSystem::AppCtx::FileSystem();
     auto source = files.jsonIO.Load("ProjectName/resources/data/BossConfig.json");
     const auto shipped = combat::EnemyConfig::BossFromJson(source);
@@ -2573,6 +2586,46 @@ void VerifyEnemyIdle()
             ++loaded;
         }
     require(loaded == 16, "Four types load sixteen originals");
+    ActivateTestContext();
+    for (int fps : {30, 60, 120})
+    {
+        component::Animator animator;
+        animator.AddAnim(WalkKey);
+        require(animator.FrameIndex(WalkKey) == -1, "New Animator is stopped");
+        animator.PlayAnim(WalkKey);
+        require(animator.FrameIndex(WalkKey) == 0, "Animator begins at 00");
+        // 端数を持ち越し、複数ループ後も最終03を含む4枚の周期を保つ。
+        for (int tick = 1; tick <= fps * 4; ++tick)
+        {
+            animator.Update(1.0f / fps);
+            const int expected = int(tick * 8.0 / fps + 1e-6) % 4;
+            require(animator.FrameIndex(WalkKey) == expected, "Animator loop at 30/60/120fps");
+            animator.SetFlipX(WalkKey, true);
+            animator.SetFlipX(WalkKey, true);
+            animator.PlayAnim(WalkKey);
+            require(animator.IsFlipped(WalkKey) && animator.FrameIndex(WalkKey) == expected,
+                "Repeated W setting and Play preserve phase");
+            animator.SetFlipX(WalkKey, false);
+            require(!animator.IsFlipped(WalkKey), "E resets flip without toggling");
+        }
+        animator.PauseAnim(WalkKey);
+        const int paused = animator.FrameIndex(WalkKey);
+        animator.Update(1.0f);
+        require(animator.FrameIndex(WalkKey) == paused, "Paused Animator does not advance");
+        animator.StopAnim(WalkKey);
+        require(animator.FrameIndex(WalkKey) == -1, "Stopped Animator does not draw over Idle");
+        animator.PlayAnim(WalkKey);
+        require(animator.FrameIndex(WalkKey) == 0, "Restart begins at 00");
+        for (int frame = 1; frame <= 4; ++frame)
+        {
+            animator.Update(0.125f);
+            require(animator.FrameIndex(WalkKey) == frame % 4, "00-01-02-03-00 at 8fps");
+        }
+    }
+    require(std::filesystem::exists("ProjectName/resources/assets/enemies/walk/" + WalkKey + ".png"),
+        "Walk runtime sheet exists");
+    gameSystem::AppCtx::Deactivate();
+    std::cout << "PASS: existing Animator 8fps loop, flip, stop/restart and runtime sheet\n";
     std::cout << "PASS: enemy Idle directions, mirror selection, stationary facing and sixteen assets\n";
 }
 

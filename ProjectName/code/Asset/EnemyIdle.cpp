@@ -2,6 +2,7 @@
 #include <DxLib.h>
 module Asset.EnemyIdle;
 import Asset.Graph;
+import Asset.Animation;
 import AppContext;
 
 namespace enemyIdle
@@ -10,6 +11,14 @@ namespace enemyIdle
     {
         auto& assets = gameSystem::AppCtx::AssetMgr();
         auto* graph = assets.Fetch<asset::Graph>();
+        // Animation内のDivisionGraphが32pxに分割して所有し、全個体で共有する。
+        // Retryで同じハンドルを再作成せず、既存Animatorの参照先を維持する。
+        auto* animations = assets.Fetch<asset::Animation>();
+        if (!animations->GetAnim(WalkKey).first)
+        {
+            assets.LoadAsync<asset::Animation>(WalkKey, "enemies/walk/" + WalkKey + ".png");
+            animations->CreateAnim(WalkDefinition());
+        }
         for (const auto& definition : definitions)
         {
             for (int index = 0; index < 8; ++index)
@@ -29,7 +38,8 @@ namespace enemyIdle
     {
         const auto& definition = GetDefinition(config.look);
         const auto frame = SelectFrame(direction, definition.mirrorLeft);
-        const auto handle = gameSystem::AppCtx::AssetMgr().Fetch<asset::Graph>()->GetHandle(Name(definition, frame.source));
+        const auto name = Name(definition, frame.source);
+        const auto handle = gameSystem::AppCtx::AssetMgr().Fetch<asset::Graph>()->GetHandle(name);
         const int previousMode = GetDrawMode();
         SetDrawMode(DX_DRAWMODE_NEAREST);
         // キャンバス中心(16,16)を固定し、接地行29は反転後も同じ高さに保つ。

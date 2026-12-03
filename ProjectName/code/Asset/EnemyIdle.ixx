@@ -4,6 +4,7 @@ import Object.EnemyConfig;
 import <array>;
 import <string>;
 import <cmath>;
+import Asset.AnimationDef;
 
 export namespace enemyIdle
 {
@@ -89,6 +90,20 @@ export namespace enemyIdle
     inline std::string Name(const Definition& definition, Direction direction)
     {
         return std::string(definition.prefix) + "_Idle_" + directionNames.at(static_cast<int>(direction));
+    }
+    inline const std::string WalkKey = "AshEnemyBasic_Walk_E";
+    /// <summary>採用済みv03シートの再生定義。終了番号4は含まない。</summary>
+    /// <returns>32pxの4フレームを0から8fpsでループする定義。</returns>
+    inline asset::AnimationDef WalkDefinition()
+    {
+        asset::AnimationDef definition{};
+        definition.name = WalkKey;
+        definition.type = asset::AnimType::LOOP;
+        definition.startFrame = 0;
+        definition.endFrame = 4;
+        definition.animationSpeed = 8;
+        definition.size = {32, 32};
+        return definition;
     }
     /// @brief Play生成時に必要な原本だけを非同期読込する。所有・失敗報告は既存基盤に委ねる。
     void Load();
