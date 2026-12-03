@@ -198,10 +198,12 @@ void VerifyEnemyPursuit()
         std::weak_ptr<object::GameObject> removed = enemies.front();
         const auto start = enemies.front()->AccessPos().NowPos();
         require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing() == enemyIdle::Direction::E, "New enemy starts facing east");
+        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->WalkFrame() == -1, "New enemy has no old Walk state");
         require(start == positions.front(), "Explicit spawn center reaches actual Enemy");
         for (int frame = 0; frame < fps; ++frame) objects.Update();
         const auto end = enemies.front()->AccessPos().NowPos();
         require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing() == enemyIdle::Direction::W, "Actual collider displacement changes facing west");
+        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->WalkFrame() >= 0, "Actual west pursuit plays Walk");
         const float displacement = (end - start).Length();
         require(std::abs(displacement - config.Speed) < 0.1f, "Enemy speed uses elapsed seconds");
         require(std::abs(base->Center().x - 848) < 0.1f, "Enemy does not obstruct caravan");
@@ -224,6 +226,7 @@ void VerifyEnemyPursuit()
         for (int frame = 0; frame < fps; ++frame) objects.Update();
         require((enemies.front()->AccessPos().NowPos() - stopped).Length() == 0, "Missing target stops pursuit");
         require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing() == stoppedFacing, "Stationary enemy retains facing");
+        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->WalkFrame() == -1, "Actual stopped enemy returns to Idle");
         enemies.clear(); // Managerより前にテスト側の共有参照を解放する。
     }
     dt = previousDt;
@@ -2573,6 +2576,35 @@ void VerifyEnemyIdle()
             ++loaded;
         }
     require(loaded == 16, "Four types load sixteen originals");
+    // 個体時計は描画FPSに依存せず、停止・未対応方向で00へ戻る。
+    for (int fps : {30, 60, 120})
+    {
+        WalkPlayback walk;
+        require(walk.FrameIndex() == -1, "Fresh Walk starts Idle");
+        walk.Update(Direction::E, {1,0}, 1.0 / fps);
+        require(walk.FrameIndex() == 0, "Walk begins at frame zero");
+        for (int tick = 0; tick < fps / 4; ++tick) walk.Update(Direction::E, {1,0}, 1.0 / fps);
+        const int expected = int((fps / 4) * 8.0 / fps + 1e-9);
+        require(walk.FrameIndex() == expected, "Walk uses game seconds at 30/60/120fps");
+        const int beforePause = walk.FrameIndex();
+        walk.Update(Direction::W, {-1,0}, 0.0);
+        require(walk.FrameIndex() == beforePause, "Zero dt and E/W flip retain phase");
+        walk.Update(Direction::W, {}, 1.0 / fps);
+        require(walk.FrameIndex() == -1, "Stationary Walk returns Idle");
+        walk.Update(Direction::W, {-1,0}, 1.0 / fps);
+        require(walk.FrameIndex() == 0, "Restart begins at zero");
+        walk.Update(Direction::NE, {1,-1}, 1.0 / fps);
+        require(walk.FrameIndex() == -1, "Unsupported direction uses Idle");
+    }
+    WalkPlayback cycle;
+    cycle.Update(Direction::E, {1,0}, 0.0);
+    for (int index = 1; index <= 4; ++index)
+    {
+        cycle.Update(Direction::E, {1,0}, 0.125);
+        require(cycle.FrameIndex() == index % 4, "Four frames wrap at eight fps");
+        require(std::filesystem::exists("ProjectName/resources/assets/enemies/walk/" + WalkName(index % 4) + ".png"), "Walk v03 asset exists");
+    }
+    std::cout << "PASS: A1 Walk clock, stop/restart, E/W continuity and four assets\n";
     std::cout << "PASS: enemy Idle directions, mirror selection, stationary facing and sixteen assets\n";
 }
 

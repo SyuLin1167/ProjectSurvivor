@@ -90,11 +90,58 @@ export namespace enemyIdle
     {
         return std::string(definition.prefix) + "_Idle_" + directionNames.at(static_cast<int>(direction));
     }
+    /// @brief A1のE/W歩行だけを扱う個体別時計。停止・未対応方向でIdleへ戻す。
+    class WalkPlayback
+    {
+    public:
+        static constexpr double FramesPerSecond = 8.0; // 素材v03の試作再生速度。能力値とは独立。
+        static constexpr int FrameCount = 4; // E原本4枚をWでも共有。
+
+        /// @brief 衝突解決後の移動で歩行を更新する。新しい歩行は00から始める。
+        /// @param direction 既存判定で量子化した表示方向。
+        /// @param delta 実変位(u)。接触による微小誤差は静止とする。
+        /// @param deltaTime 停止制御済みのゲーム秒。
+        void Update(Direction direction, math::Vector2f delta, double deltaTime)
+        {
+            const bool moved = std::abs(delta.x) > 0.0001f || std::abs(delta.y) > 0.0001f;
+            const bool horizontal = direction == Direction::E || direction == Direction::W;
+            if (!moved || !horizontal)
+            {
+                m_walking = false;
+                m_elapsed = 0.0;
+                return;
+            }
+            // 描画回数では進めない。画面外でも同じ時計、オーバーレイ中は更新されない。
+            if (m_walking)
+                m_elapsed = std::fmod(m_elapsed + deltaTime, FrameCount / FramesPerSecond);
+            m_walking = true;
+        }
+
+        /// @brief 描画する歩行番号を返す。Idleなら-1。
+        /// @return 00～03の番号、またはIdleを示す-1。
+        int FrameIndex() const
+        {
+            if (!m_walking) return -1;
+            return int((m_elapsed + 1e-9) * FramesPerSecond) % FrameCount;
+        }
+    private:
+        bool m_walking{}; // 新規個体・プール再構築時はIdle。
+        double m_elapsed{}; // 現在ループ内のゲーム秒。
+    };
+
+    /// @brief 採用済みWalk E v03の原本名を返す。
+    /// @param index WalkPlaybackが返す0～3のフレーム番号。
+    /// @return 拡張子を除くGraph登録名。
+    inline std::string WalkName(int index)
+    {
+        return "AshEnemyBasic_Walk_E_0" + std::to_string(index);
+    }
     /// @brief Play生成時に必要な原本だけを非同期読込する。所有・失敗報告は既存基盤に委ねる。
     void Load();
     /// @brief 32px原本を中心基準でPoint描画する。描画モードは呼び出し前へ戻す。
     /// @param config 通常4種の外見と入力境界で検証済みの表示倍率。
     /// @param direction 量子化済みの方向。
     /// @param center 画面上のCollider中心。キャンバス中心を一致させる。
-    void Draw(const combat::EnemyConfig& config, Direction direction, math::Vector2f center);
+    /// @param walkFrame A1歩行の0～3。その他の敵・Idleは-1。
+    void Draw(const combat::EnemyConfig& config, Direction direction, math::Vector2f center, int walkFrame = -1);
 }

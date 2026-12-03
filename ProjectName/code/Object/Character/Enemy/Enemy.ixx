@@ -82,7 +82,11 @@ export namespace object
         /// @brief 停止時にも保持する表示方向を取得する。
         /// @return 現在のIdle方向。
         enemyIdle::Direction Facing() const { return m_facing; }
+        /// @brief 描画する歩行番号を取得する。
+        /// @return A1の歩行0～3。停止・他方向・他種は-1。
+        int WalkFrame() const { return m_walk.FrameIndex(); }
     private:
+        enemyIdle::WalkPlayback m_walk; // 個体寿命に従う。プール再構築・Retryで時計を持ち越さない。
         enemyIdle::Direction m_facing = enemyIdle::Direction::E; // プール再構築時も右向きで開始。
         combat::EnemyConfig m_config; // 読込境界で検証した不変能力・外見。現在HPは別管理。
         double m_moveTime{}; // 追跡中のゲーム秒。新しいプール個体は0から開始する。

@@ -105,6 +105,9 @@ namespace object
         {
             // 押し戻し後の実移動に合わせる。進めない接触中は前回の向きを保持する。
             m_facing = enemyIdle::Quantize(position - m_pos, m_facing, enemyIdle::GetDefinition(m_config.look).eightDirections);
+            // 指示速度ではなく実変位を使い、衝突で停止した足を動かし続けない。
+            if (m_config.look == combat::EnemyConfig::Look::Normal)
+                m_walk.Update(m_facing, position - m_pos, m_deltaTime);
         }
         m_pos = position;
         // 全Colliderの帰還通知後に各敵の有効打を一度だけ精算する。
@@ -143,7 +146,7 @@ namespace object
             }
             else
             {
-                enemyIdle::Draw(m_config, m_facing, sp);
+                enemyIdle::Draw(m_config, m_facing, sp, m_walk.FrameIndex());
                 // 既存の加速通知は残すが、輪郭線にして新素材の中央を塗りつぶさない。
                 if (m_config.look == combat::EnemyConfig::Look::Charger && m_config.IsCharging(m_moveTime))
                     DrawCircle(int(sp.x), int(sp.y), 5, GetColor(255, 255, 255), FALSE);
