@@ -84,16 +84,20 @@ export namespace object
         /// @brief 停止時にも保持する表示方向を取得する。
         /// @return 現在のIdle方向。
         enemyIdle::Direction Facing() const { return m_facing; }
-        /// @brief 描画する歩行番号を取得する。
-        /// @return A1の歩行0～3。停止・他方向・他種は-1。
-        int WalkFrame() const
+        /// @brief 描画する走行番号を取得する。
+        /// @return 定義内の0始まり番号。停止・他種は-1。
+        int RunFrame() const
         {
-            if (!m_animator) return -1; // A1以外は歩行素材を持たない。
-            return m_animator->FrameIndex(enemyIdle::WalkKey);
+            if (m_runKey.empty()) return -1; // 初期状態・停止・A1以外は走行しない。
+            return m_animator->FrameIndex(m_runKey);
         }
+        /// @brief 現在の原本キーを返す。反転方向は同じ原本を共有する。
+        /// @return 走行停止中は空文字。
+        const std::string& RunKey() const { return m_runKey; }
     private:
         // 衝突後更新と画面外カリングに合わせて直接所有する。ComponentManagerへ二重登録しない。
         std::optional<component::Animator> m_animator; // A1のみ。個体再構築時に破棄・初期化。
+        std::string m_runKey; // 現在再生中の原本。時計と反転はAnimatorが所有する。
         enemyIdle::Direction m_facing = enemyIdle::Direction::E; // プール再構築時も右向きで開始。
         combat::EnemyConfig m_config; // 読込境界で検証した不変能力・外見。現在HPは別管理。
         double m_moveTime{}; // 追跡中のゲーム秒。新しいプール個体は0から開始する。

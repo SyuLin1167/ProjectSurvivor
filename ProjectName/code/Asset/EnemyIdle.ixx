@@ -91,20 +91,44 @@ export namespace enemyIdle
     {
         return std::string(definition.prefix) + "_Idle_" + directionNames.at(static_cast<int>(direction));
     }
-    inline const std::string WalkKey = "AshEnemyBasic_Walk_E";
-    /// <summary>採用済みv03シートの再生定義。終了番号4は含まない。</summary>
-    /// <returns>32pxの4フレームを0から8fpsでループする定義。</returns>
-    inline asset::AnimationDef WalkDefinition()
+    /// <summary>A1の方向別Run定義。枚数と周期は素材側で管理し、Enemyの時計へ持ち込まない。</summary>
+    struct RunClip
+    {
+        Direction direction; // 反転前の原本方向。
+        const char* key; // 分割シートとAnimationの共通キー。
+        int frameCount; // 横一列のコマ数。
+        float loopSeconds; // 1周のゲーム秒。
+    };
+    inline constexpr std::array<RunClip, 5> runClips{{
+        {Direction::N, "AshEnemyBasic_Run_N", 8, 0.48f},
+        {Direction::NE, "AshEnemyBasic_Run_NE", 8, 0.48f},
+        {Direction::E, "AshEnemyBasic_Run_E", 8, 0.48f},
+        {Direction::SE, "AshEnemyBasic_Run_SE", 8, 0.48f},
+        {Direction::S, "AshEnemyBasic_Run_S", 8, 0.48f}
+    }};
+    inline constexpr int runFrameSize = 48; // 原本の1コマ。32px Idleと表示領域を揃える。
+    /// <summary>反転済み方向から対応するRun素材を取得する。</summary>
+    /// <param name="source">SelectFrameで解決したN/NE/E/SE/S。</param>
+    /// <returns>寿命がアプリ全体に及ぶ不変定義。</returns>
+    inline const RunClip& RunFor(Direction source) { return runClips.at(static_cast<int>(source)); }
+    /// <summary>方向別の枚数と周期から既存Animationの再生定義を作る。</summary>
+    /// <param name="clip">原本の方向別定義。</param>
+    /// <returns>0始まり・終了番号排他的のループ定義。</returns>
+    inline asset::AnimationDef RunDefinition(const RunClip& clip)
     {
         asset::AnimationDef definition{};
-        definition.name = WalkKey;
+        definition.name = clip.key;
         definition.type = asset::AnimType::LOOP;
         definition.startFrame = 0;
-        definition.endFrame = 4;
-        definition.animationSpeed = 8;
-        definition.size = {32, 32};
+        definition.endFrame = static_cast<float>(clip.frameCount);
+        definition.animationSpeed = clip.frameCount / clip.loopSeconds;
+        definition.size = {runFrameSize, runFrameSize};
         return definition;
     }
+    /// <summary>48px原本をIdleと同じ表示領域へ換算する。中心と足元アンカーも一致する。</summary>
+    /// <param name="idleScale">32px Idleに対する設定倍率。</param>
+    /// <returns>Run原本へ適用する倍率。既定1.5なら1倍。</returns>
+    inline float RunScale(float idleScale) { return idleScale * 32.0f / runFrameSize; }
     /// @brief Play生成時に必要な原本だけを非同期読込する。所有・失敗報告は既存基盤に委ねる。
     void Load();
     /// @brief 32px原本を中心基準でPoint描画する。描画モードは呼び出し前へ戻す。

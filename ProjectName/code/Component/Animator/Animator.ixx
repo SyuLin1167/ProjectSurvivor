@@ -81,8 +81,9 @@ export namespace component
         /// アニメーション切り替え
         /// </summary>
         /// <param name="issueName">再生対象のアニメーション</param>
-        /// <param name="targetName"切り替え対象のアニメーション></param>
-        void SwitchAnim(const std::string& issueName, const std::string& targetName);
+        /// <param name="targetName">停止して非表示にするアニメーション。</param>
+        /// <param name="preservePhase">ループ同士で周期内の比率を引き継ぐ。枚数が異なってもよい。</param>
+        void SwitchAnim(const std::string& issueName, const std::string& targetName, bool preservePhase = false);
 
         /// <summary>
         /// 更新処理
