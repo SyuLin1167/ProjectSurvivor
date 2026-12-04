@@ -57,12 +57,13 @@ import UI.DisplayElements;
 import UI.UIManager;
 import <stdexcept>;
 
-/// <summary>描画なしの回帰用コンテキストに、本番と同じWalk再生定義を登録する。</summary>
+/// <summary>描画なしの回帰用コンテキストに、本番と同じRun再生定義を登録する。</summary>
 void ActivateTestContext()
 {
     gameSystem::AppCtx::Activate();
     // 画像ハンドルは実画面で検証する。ここでは本番Animatorの時計・遷移を検証する。
-    gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(enemyIdle::WalkDefinition());
+    for (const auto& clip : enemyIdle::runClips)
+        gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(enemyIdle::RunDefinition(clip));
 }
 
 /// @brief 各ケースが用意した現在のJSONから、本番と同じ検証済み設定を得る。
@@ -208,12 +209,12 @@ void VerifyEnemyPursuit()
         std::weak_ptr<object::GameObject> removed = enemies.front();
         const auto start = enemies.front()->AccessPos().NowPos();
         require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing() == enemyIdle::Direction::E, "New enemy starts facing east");
-        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->WalkFrame() == -1, "New enemy has no old Walk state");
+        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->RunFrame() == -1, "New enemy has no old Walk state");
         require(start == positions.front(), "Explicit spawn center reaches actual Enemy");
         for (int frame = 0; frame < fps; ++frame) objects.Update();
         const auto end = enemies.front()->AccessPos().NowPos();
         require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing() == enemyIdle::Direction::W, "Actual collider displacement changes facing west");
-        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->WalkFrame() >= 0, "Actual west pursuit plays Walk");
+        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->RunFrame() >= 0, "Actual west pursuit plays Walk");
         const float displacement = (end - start).Length();
         require(std::abs(displacement - config.Speed) < 0.1f, "Enemy speed uses elapsed seconds");
         require(std::abs(base->Center().x - 848) < 0.1f, "Enemy does not obstruct caravan");
@@ -236,8 +237,28 @@ void VerifyEnemyPursuit()
         for (int frame = 0; frame < fps; ++frame) objects.Update();
         require((enemies.front()->AccessPos().NowPos() - stopped).Length() == 0, "Missing target stops pursuit");
         require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->Facing() == stoppedFacing, "Stationary enemy retains facing");
-        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->WalkFrame() == -1, "Actual stopped enemy returns to Idle");
+        require(std::dynamic_pointer_cast<object::Enemy>(enemies.front())->RunFrame() == -1, "Actual stopped enemy returns to Idle");
         enemies.clear(); // Managerより前にテスト側の共有参照を解放する。
+    }
+    // 実際のCollider変位から全8方向を選ぶ。新規個体は常に00で始まる。
+    const std::array<math::Vector2f, 8> travel{{{0,-1},{1,-1},{1,0},{1,1},{0,1},{-1,1},{-1,0},{-1,-1}}};
+    dt = 1.0f / 60;
+    for (int direction = 0; direction < 8; ++direction)
+    {
+        object::ObjectManager objects;
+        auto* base = new object::MovingBase(ReadStageConfig());
+        objects.AddObject(base);
+        auto config = initial;
+        config.look = combat::EnemyConfig::Look::Normal;
+        auto* enemy = new object::Enemy(ReadStageConfig().BaseCenter - travel[direction] * 500, config);
+        objects.AddObject(enemy);
+        objects.InitBeforeUpdate();
+        objects.Update();
+        const auto facing = static_cast<enemyIdle::Direction>(direction);
+        const auto source = enemyIdle::SelectFrame(facing, true).source;
+        require(enemy->Facing() == facing && enemy->RunKey() == enemyIdle::RunFor(source).key,
+            "Actual enemy selects directional Run");
+        require(enemy->RunFrame() == 0, "Newly moving enemy starts at zero");
     }
     dt = previousDt;
     gameSystem::AppCtx::Deactivate();
@@ -2587,45 +2608,75 @@ void VerifyEnemyIdle()
         }
     require(loaded == 16, "Four types load sixteen originals");
     ActivateTestContext();
-    for (int fps : {30, 60, 120})
+    for (const auto& clip : runClips)
     {
-        component::Animator animator;
-        animator.AddAnim(WalkKey);
-        require(animator.FrameIndex(WalkKey) == -1, "New Animator is stopped");
-        animator.PlayAnim(WalkKey);
-        require(animator.FrameIndex(WalkKey) == 0, "Animator begins at 00");
-        // 端数を持ち越し、複数ループ後も最終03を含む4枚の周期を保つ。
-        for (int tick = 1; tick <= fps * 4; ++tick)
+        const std::string key = clip.key;
+        const auto definition = RunDefinition(clip);
+        require(std::filesystem::exists("ProjectName/resources/assets/enemies/run/" + key + ".png"), "Run sheet exists");
+        for (int fps : {30, 60, 120})
         {
-            animator.Update(1.0f / fps);
-            const int expected = int(tick * 8.0 / fps + 1e-6) % 4;
-            require(animator.FrameIndex(WalkKey) == expected, "Animator loop at 30/60/120fps");
-            animator.SetFlipX(WalkKey, true);
-            animator.SetFlipX(WalkKey, true);
-            animator.PlayAnim(WalkKey);
-            require(animator.IsFlipped(WalkKey) && animator.FrameIndex(WalkKey) == expected,
-                "Repeated W setting and Play preserve phase");
-            animator.SetFlipX(WalkKey, false);
-            require(!animator.IsFlipped(WalkKey), "E resets flip without toggling");
-        }
-        animator.PauseAnim(WalkKey);
-        const int paused = animator.FrameIndex(WalkKey);
-        animator.Update(1.0f);
-        require(animator.FrameIndex(WalkKey) == paused, "Paused Animator does not advance");
-        animator.StopAnim(WalkKey);
-        require(animator.FrameIndex(WalkKey) == -1, "Stopped Animator does not draw over Idle");
-        animator.PlayAnim(WalkKey);
-        require(animator.FrameIndex(WalkKey) == 0, "Restart begins at 00");
-        for (int frame = 1; frame <= 4; ++frame)
-        {
-            animator.Update(0.125f);
-            require(animator.FrameIndex(WalkKey) == frame % 4, "00-01-02-03-00 at 8fps");
+            component::Animator animator;
+            animator.AddAnim(key);
+            require(animator.FrameIndex(key) == -1, "Run initially stopped");
+            animator.PlayAnim(key);
+            require(animator.FrameIndex(key) == 0, "Run begins at zero");
+            double elapsedFrames = 0;
+            for (int tick = 0; tick < fps * 4; ++tick)
+            {
+                const float dt = 1.0f / fps;
+                animator.Update(dt);
+                elapsedFrames += definition.animationSpeed * dt;
+                const int expected = int(std::fmod(elapsedFrames, clip.frameCount));
+                require(animator.FrameIndex(key) == expected, "Run period at 30/60/120fps");
+                animator.SetFlipX(key, true);
+                animator.SetFlipX(key, true);
+                animator.PlayAnim(key);
+                require(animator.IsFlipped(key) && animator.FrameIndex(key) == expected, "Mirror retains phase");
+            }
+            animator.PauseAnim(key);
+            const int paused = animator.FrameIndex(key);
+            animator.Update(1);
+            require(animator.FrameIndex(key) == paused, "Overlay pause retains frame");
+            animator.StopAnim(key);
+            require(animator.FrameIndex(key) == -1, "Stop hides Run");
+            animator.PlayAnim(key);
+            require(animator.FrameIndex(key) == 0, "Restart resets frame");
         }
     }
-    require(std::filesystem::exists("ProjectName/resources/assets/enemies/walk/" + WalkKey + ".png"),
-        "Walk runtime sheet exists");
+    // 方向変更を繰り返しても1原本だけが再生し、反転も原本の周期を使う。
+    component::Animator animator;
+    for (const auto& clip : runClips) animator.AddAnim(clip.key);
+    std::string previous = RunFor(Direction::E).key;
+    animator.PlayAnim(previous);
+    animator.Update(0.21f);
+    const int phaseFrame = animator.FrameIndex(previous);
+    for (int index = 0; index < 8; ++index)
+    {
+        const auto frame = SelectFrame(static_cast<Direction>(index), true);
+        const std::string next = RunFor(frame.source).key;
+        animator.SwitchAnim(next, previous, true);
+        animator.SetFlipX(next, frame.reverseX);
+        require(animator.FrameIndex(next) == phaseFrame && animator.IsFlipped(next) == frame.reverseX, "Eight directions retain phase and mirror");
+        for (const auto& clip : runClips)
+            if (next != clip.key) require(animator.FrameIndex(clip.key) == -1, "No stale Run drawn");
+        previous = next;
+    }
+    // 将来の方向別枚数差でもフレーム番号ではなく周期比を引き継ぐ。
+    auto shorter = RunDefinition(runClips.front());
+    shorter.name = "TestSixFrames";
+    shorter.endFrame = 6;
+    shorter.animationSpeed = 12.5f;
+    gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(shorter);
+    animator.AddAnim(shorter.name);
+    animator.SwitchAnim(shorter.name, previous, true);
+    require(animator.FrameIndex(shorter.name) == 2, "Eight to six frames retains normalized phase");
+    for (float scale : {1.0f, 1.5f, 2.0f})
+    {
+        require(std::abs(runFrameSize * RunScale(scale) - 32 * scale) < 0.0001f, "Run and VisualBounds share canvas");
+        require(std::abs(21 * RunScale(scale) - 14 * scale) < 0.0001f, "Run and Idle foot anchors match");
+    }
     gameSystem::AppCtx::Deactivate();
-    std::cout << "PASS: existing Animator 8fps loop, flip, stop/restart and runtime sheet\n";
+    std::cout << "PASS: Run definitions, variable frames, periods, direction switch, flip and reset\n";
     std::cout << "PASS: enemy Idle directions, mirror selection, stationary facing and sixteen assets\n";
 }
 
