@@ -77,8 +77,19 @@ namespace component
         playState.isReverce = false;
     }
 
-    void Animator::SwitchAnim(const std::string& issueName, const std::string& targetName)
+    void Animator::SwitchAnim(const std::string& issueName, const std::string& targetName, bool preservePhase)
     {
+        // 同じ原本のE/W反転では時計をリセットしない。
+        if (issueName == targetName) return;
+        if (preservePhase)
+        {
+            const auto* animations = AppCtx::AssetMgr().Fetch<asset::Animation>();
+            const auto from = animations->GetAnim(targetName).second;
+            const auto to = animations->GetAnim(issueName).second;
+            const double phase = (m_states.at(targetName).nowFrame - from.startFrame) /
+                (from.endFrame - from.startFrame);
+            m_states.at(issueName).nowFrame = to.startFrame + phase * (to.endFrame - to.startFrame);
+        }
         StopAnim(targetName);
         EnableAnim(targetName);
         PlayAnim(issueName);

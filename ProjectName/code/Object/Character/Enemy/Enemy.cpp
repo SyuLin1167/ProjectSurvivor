@@ -39,7 +39,7 @@ namespace object
         if (m_config.look == combat::EnemyConfig::Look::Normal)
         {
             m_animator.emplace(this);
-            m_animator->AddAnim(enemyIdle::WalkKey);
+            for (const auto& clip : enemyIdle::runClips) m_animator->AddAnim(clip.key);
         }
         // コライダー作成
         col2d::ColliderDef def{};
@@ -115,15 +115,25 @@ namespace object
             {
                 const auto delta = position - m_pos;
                 const bool moved = std::abs(delta.x) > 0.0001f || std::abs(delta.y) > 0.0001f;
-                const bool horizontal = m_facing == enemyIdle::Direction::E || m_facing == enemyIdle::Direction::W;
-                if (moved && horizontal)
+                if (moved)
                 {
-                    // 継続時だけ時計を進める。開始は00、E/W切替は再生位置を維持する。
-                    if (WalkFrame() >= 0) m_animator->Update(m_deltaTime);
-                    m_animator->SetFlipX(enemyIdle::WalkKey, m_facing == enemyIdle::Direction::W);
-                    m_animator->PlayAnim(enemyIdle::WalkKey);
+                    const auto frame = enemyIdle::SelectFrame(m_facing, true);
+                    const std::string key = enemyIdle::RunFor(frame.source).key;
+                    // 再開は00。走行中の方向変更はAnimatorで周期を引き継ぎ、二重再生を防ぐ。
+                    if (!m_runKey.empty())
+                    {
+                        m_animator->Update(m_deltaTime);
+                        if (m_runKey != key) m_animator->SwitchAnim(key, m_runKey, true);
+                    }
+                    m_runKey = key;
+                    m_animator->SetFlipX(key, frame.reverseX);
+                    m_animator->PlayAnim(key);
                 }
-                else m_animator->StopAnim(enemyIdle::WalkKey);
+                else if (!m_runKey.empty())
+                {
+                    m_animator->StopAnim(m_runKey);
+                    m_runKey.clear();
+                }
             }
         }
         m_pos = position;
@@ -164,7 +174,8 @@ namespace object
             else
             {
                 // カリング後にどちらか一方だけ描画する。Animatorの自動描画とは併用しない。
-                if (WalkFrame() >= 0) m_animator->DrawAt(sp, m_config.idleScale);
+                // 48pxの中心(24,24)と足元(24,45)を32px Idleの(16,16)/(16,30)へ合わせる。
+                if (RunFrame() >= 0) m_animator->DrawAt(sp, enemyIdle::RunScale(m_config.idleScale));
                 else enemyIdle::Draw(m_config, m_facing, sp);
                 // 既存の加速通知は残すが、輪郭線にして新素材の中央を塗りつぶさない。
                 if (m_config.look == combat::EnemyConfig::Look::Charger && m_config.IsCharging(m_moveTime))

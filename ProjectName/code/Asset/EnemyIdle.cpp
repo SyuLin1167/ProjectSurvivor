@@ -11,13 +11,16 @@ namespace enemyIdle
     {
         auto& assets = gameSystem::AppCtx::AssetMgr();
         auto* graph = assets.Fetch<asset::Graph>();
-        // Animation内のDivisionGraphが32pxに分割して所有し、全個体で共有する。
+        // Animation内のDivisionGraphが48pxに分割して所有し、全個体で共有する。
         // Retryで同じハンドルを再作成せず、既存Animatorの参照先を維持する。
         auto* animations = assets.Fetch<asset::Animation>();
-        if (!animations->GetAnim(WalkKey).first)
+        for (const auto& clip : runClips)
         {
-            assets.LoadAsync<asset::Animation>(WalkKey, "enemies/walk/" + WalkKey + ".png");
-            animations->CreateAnim(WalkDefinition());
+            if (animations->GetAnim(clip.key).first) continue;
+            // 既定32pxに依存せず、Animation所有の分割読込へ寸法を明示する。
+            animations->CreateHandleAsync(clip.key, "enemies/run/" + std::string(clip.key) + ".png",
+                runFrameSize, runFrameSize);
+            animations->CreateAnim(RunDefinition(clip));
         }
         for (const auto& definition : definitions)
         {
