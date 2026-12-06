@@ -14,13 +14,16 @@ namespace enemyIdle
         // Animation内のDivisionGraphが48pxに分割して所有し、全個体で共有する。
         // Retryで同じハンドルを再作成せず、既存Animatorの参照先を維持する。
         auto* animations = assets.Fetch<asset::Animation>();
-        for (const auto& clip : runClips)
+        for (const auto look : {combat::EnemyConfig::Look::Normal, combat::EnemyConfig::Look::Runner})
         {
-            if (animations->GetAnim(clip.key).first) continue;
-            // 既定32pxに依存せず、Animation所有の分割読込へ寸法を明示する。
-            animations->CreateHandleAsync(clip.key, "enemies/run/" + std::string(clip.key) + ".png",
-                runFrameSize, runFrameSize);
-            animations->CreateAnim(RunDefinition(clip));
+            for (const auto& clip : RunClipsFor(look))
+            {
+                if (animations->GetAnim(clip.key).first) continue;
+                // AssetManagerからAnimation所有のDivisionGraphへ48px分割を渡す。
+                assets.LoadAsync<asset::Animation>(clip.key, "enemies/run/" + std::string(clip.key) + ".png",
+                    runFrameSize, runFrameSize);
+                animations->CreateAnim(RunDefinition(clip));
+            }
         }
         for (const auto& definition : definitions)
         {

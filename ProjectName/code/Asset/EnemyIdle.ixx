@@ -91,7 +91,7 @@ export namespace enemyIdle
     {
         return std::string(definition.prefix) + "_Idle_" + directionNames.at(static_cast<int>(direction));
     }
-    /// <summary>A1の方向別Run定義。枚数と周期は素材側で管理し、Enemyの時計へ持ち込まない。</summary>
+    /// <summary>方向別Run定義。枚数と周期は素材側で管理し、Enemyの時計へ持ち込まない。</summary>
     struct RunClip
     {
         Direction direction; // 反転前の原本方向。
@@ -107,10 +107,30 @@ export namespace enemyIdle
         {Direction::S, "AshEnemyBasic_Run_S", 8, 0.48f}
     }};
     inline constexpr int runFrameSize = 48; // 原本の1コマ。32px Idleと表示領域を揃える。
+    // 採用ZIPの周期を維持する。N/Sだけ0.48秒で、他の3方向は0.40秒。
+    inline constexpr std::array<RunClip, 5> runnerRunClips{{
+        {Direction::N, "EnemyRunner_Run_N", 8, 0.48f},
+        {Direction::NE, "EnemyRunner_Run_NE", 8, 0.40f},
+        {Direction::E, "EnemyRunner_Run_E", 8, 0.40f},
+        {Direction::SE, "EnemyRunner_Run_SE", 8, 0.40f},
+        {Direction::S, "EnemyRunner_Run_S", 8, 0.48f}
+    }};
+    /// <summary>Runを持つ敵種の素材一覧を取得する。</summary>
+    /// <param name="look">NormalまたはRunner。その他の敵はIdle専用。</param>
+    /// <returns>アプリ全体で共有する5方向の不変定義。</returns>
+    inline const std::array<RunClip, 5>& RunClipsFor(combat::EnemyConfig::Look look)
+    {
+        if (look == combat::EnemyConfig::Look::Runner) return runnerRunClips;
+        return runClips;
+    }
     /// <summary>反転済み方向から対応するRun素材を取得する。</summary>
     /// <param name="source">SelectFrameで解決したN/NE/E/SE/S。</param>
+    /// <param name="look">NormalまたはRunner。省略時は従来のA1。</param>
     /// <returns>寿命がアプリ全体に及ぶ不変定義。</returns>
-    inline const RunClip& RunFor(Direction source) { return runClips.at(static_cast<int>(source)); }
+    inline const RunClip& RunFor(Direction source, combat::EnemyConfig::Look look = combat::EnemyConfig::Look::Normal)
+    {
+        return RunClipsFor(look).at(static_cast<int>(source));
+    }
     /// <summary>方向別の枚数と周期から既存Animationの再生定義を作る。</summary>
     /// <param name="clip">原本の方向別定義。</param>
     /// <returns>0始まり・終了番号排他的のループ定義。</returns>

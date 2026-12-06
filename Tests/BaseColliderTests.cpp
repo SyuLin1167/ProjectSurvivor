@@ -62,7 +62,8 @@ void ActivateTestContext()
 {
     gameSystem::AppCtx::Activate();
     // 画像ハンドルは実画面で検証する。ここでは本番Animatorの時計・遷移を検証する。
-    for (const auto& clip : enemyIdle::runClips)
+    for (const auto look : {combat::EnemyConfig::Look::Normal, combat::EnemyConfig::Look::Runner})
+    for (const auto& clip : enemyIdle::RunClipsFor(look))
         gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(enemyIdle::RunDefinition(clip));
 }
 
@@ -243,22 +244,26 @@ void VerifyEnemyPursuit()
     // 実際のCollider変位から全8方向を選ぶ。新規個体は常に00で始まる。
     const std::array<math::Vector2f, 8> travel{{{0,-1},{1,-1},{1,0},{1,1},{0,1},{-1,1},{-1,0},{-1,-1}}};
     dt = 1.0f / 60;
+    for (const auto look : {combat::EnemyConfig::Look::Normal, combat::EnemyConfig::Look::Runner})
     for (int direction = 0; direction < 8; ++direction)
     {
         object::ObjectManager objects;
         auto* base = new object::MovingBase(ReadStageConfig());
         objects.AddObject(base);
         auto config = initial;
-        config.look = combat::EnemyConfig::Look::Normal;
+        config.look = look;
         auto* enemy = new object::Enemy(ReadStageConfig().BaseCenter - travel[direction] * 500, config);
         objects.AddObject(enemy);
         objects.InitBeforeUpdate();
         objects.Update();
         const auto facing = static_cast<enemyIdle::Direction>(direction);
         const auto source = enemyIdle::SelectFrame(facing, true).source;
-        require(enemy->Facing() == facing && enemy->RunKey() == enemyIdle::RunFor(source).key,
+        require(enemy->Facing() == facing && enemy->RunKey() == enemyIdle::RunFor(source, look).key,
             "Actual enemy selects directional Run");
         require(enemy->RunFrame() == 0, "Newly moving enemy starts at zero");
+        objects.RemoveObject(base);
+        objects.Update();
+        require(enemy->RunFrame() == -1 && enemy->Facing() == facing, "Both types stop at Idle with retained facing");
     }
     dt = previousDt;
     gameSystem::AppCtx::Deactivate();
@@ -2608,7 +2613,8 @@ void VerifyEnemyIdle()
         }
     require(loaded == 16, "Four types load sixteen originals");
     ActivateTestContext();
-    for (const auto& clip : runClips)
+    for (const auto look : {combat::EnemyConfig::Look::Normal, combat::EnemyConfig::Look::Runner})
+    for (const auto& clip : RunClipsFor(look))
     {
         const std::string key = clip.key;
         const auto definition = RunDefinition(clip);
@@ -2644,32 +2650,52 @@ void VerifyEnemyIdle()
         }
     }
     // 方向変更を繰り返しても1原本だけが再生し、反転も原本の周期を使う。
-    component::Animator animator;
-    for (const auto& clip : runClips) animator.AddAnim(clip.key);
-    std::string previous = RunFor(Direction::E).key;
-    animator.PlayAnim(previous);
-    animator.Update(0.21f);
-    const int phaseFrame = animator.FrameIndex(previous);
-    for (int index = 0; index < 8; ++index)
+    for (const auto look : {combat::EnemyConfig::Look::Normal, combat::EnemyConfig::Look::Runner})
     {
-        const auto frame = SelectFrame(static_cast<Direction>(index), true);
-        const std::string next = RunFor(frame.source).key;
-        animator.SwitchAnim(next, previous, true);
-        animator.SetFlipX(next, frame.reverseX);
-        require(animator.FrameIndex(next) == phaseFrame && animator.IsFlipped(next) == frame.reverseX, "Eight directions retain phase and mirror");
-        for (const auto& clip : runClips)
-            if (next != clip.key) require(animator.FrameIndex(clip.key) == -1, "No stale Run drawn");
-        previous = next;
+        component::Animator animator;
+        for (const auto& clip : RunClipsFor(look)) animator.AddAnim(clip.key);
+        std::string previous = RunFor(Direction::E, look).key;
+        animator.PlayAnim(previous);
+        animator.Update(0.21f);
+        const int phaseFrame = animator.FrameIndex(previous);
+        for (int index = 0; index < 8; ++index)
+        {
+            const auto frame = SelectFrame(static_cast<Direction>(index), true);
+            const std::string next = RunFor(frame.source, look).key;
+            animator.SwitchAnim(next, previous, true);
+            animator.SetFlipX(next, frame.reverseX);
+            require(animator.FrameIndex(next) == phaseFrame && animator.IsFlipped(next) == frame.reverseX, "Eight directions retain phase and mirror");
+            for (const auto& clip : RunClipsFor(look))
+                if (next != clip.key) require(animator.FrameIndex(clip.key) == -1, "No stale Run drawn");
+            previous = next;
+        }
+        // 将来の方向別枚数差でもフレーム番号ではなく周期比を引き継ぐ。
+        auto shorter = RunDefinition(runClips.front());
+        shorter.name = "TestSixFrames";
+        shorter.endFrame = 6;
+        shorter.animationSpeed = 12.5f;
+        gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(shorter);
+        animator.AddAnim(shorter.name);
+        animator.SwitchAnim(shorter.name, previous, true);
+        require(animator.FrameIndex(shorter.name) == int(0.21f / RunFor(Direction::E, look).loopSeconds * 6), "Eight to six frames retains normalized phase");
     }
-    // 将来の方向別枚数差でもフレーム番号ではなく周期比を引き継ぐ。
-    auto shorter = RunDefinition(runClips.front());
-    shorter.name = "TestSixFrames";
-    shorter.endFrame = 6;
-    shorter.animationSpeed = 12.5f;
-    gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(shorter);
-    animator.AddAnim(shorter.name);
-    animator.SwitchAnim(shorter.name, previous, true);
-    require(animator.FrameIndex(shorter.name) == 2, "Eight to six frames retains normalized phase");
+    // B1のN(0.48秒)からE(0.40秒)へ切り替えた後は、移行先の速度で進む。
+    component::Animator runner;
+    const std::string north = RunFor(Direction::N, combat::EnemyConfig::Look::Runner).key;
+    const std::string east = RunFor(Direction::E, combat::EnemyConfig::Look::Runner).key;
+    runner.AddAnim(north);
+    runner.AddAnim(east);
+    runner.PlayAnim(north);
+    runner.Update(0.15f);
+    runner.SwitchAnim(east, north, true);
+    require(runner.FrameIndex(east) == 2, "B1 different period preserves phase");
+    runner.Update(0.05f);
+    require(runner.FrameIndex(east) == 3, "B1 uses destination period after switching");
+    require(RunFor(Direction::N, combat::EnemyConfig::Look::Runner).loopSeconds == 0.48f &&
+        RunFor(Direction::S, combat::EnemyConfig::Look::Runner).loopSeconds == 0.48f &&
+        RunFor(Direction::E, combat::EnemyConfig::Look::Runner).loopSeconds == 0.40f &&
+        RunFor(Direction::NE, combat::EnemyConfig::Look::Runner).loopSeconds == 0.40f &&
+        RunFor(Direction::SE, combat::EnemyConfig::Look::Runner).loopSeconds == 0.40f, "B1 adopted ZIP periods");
     for (float scale : {1.0f, 1.5f, 2.0f})
     {
         require(std::abs(runFrameSize * RunScale(scale) - 32 * scale) < 0.0001f, "Run and VisualBounds share canvas");

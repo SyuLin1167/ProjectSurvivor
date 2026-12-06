@@ -4,6 +4,7 @@ import <memory>;
 import <string>;
 import <typeindex>;
 import <unordered_map>;
+import <utility>;
 
 import Asset.AssetBase;
 
@@ -45,16 +46,17 @@ export namespace asset
         }
 
         /// <summary>
-        /// アセット読み込み(非同期
+        /// アセット読み込み（非同期）。分割寸法などの既存アセット引数をそのまま渡す。
         /// </summary>
         /// <typeparam name="T">アセットの種類</typeparam>
         /// <typeparam name="...Args">引数</typeparam>
         /// <param name="name">アセット名</param>
         /// <param name="path">ファイルパス</param>
         template<typename T, typename... Args>
-        void LoadAsync(std::string name, std::string path)
+        /// <param name="args">分割幅・高さなど、対象アセットのCreateHandleAsyncへ渡す追加引数。</param>
+        void LoadAsync(std::string name, std::string path, Args&&... args)
         {
-            Fetch<T>()->CreateHandleAsync(name, path);
+            Fetch<T>()->CreateHandleAsync(name, path, std::forward<Args>(args)...);
         }
 
         /// <summary>

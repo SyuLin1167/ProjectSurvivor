@@ -88,7 +88,7 @@ export namespace object
         /// @return 定義内の0始まり番号。停止・他種は-1。
         int RunFrame() const
         {
-            if (m_runKey.empty()) return -1; // 初期状態・停止・A1以外は走行しない。
+            if (m_runKey.empty()) return -1; // 初期状態・停止・Run素材のない敵種は走行しない。
             return m_animator->FrameIndex(m_runKey);
         }
         /// @brief 現在の原本キーを返す。反転方向は同じ原本を共有する。
@@ -96,7 +96,7 @@ export namespace object
         const std::string& RunKey() const { return m_runKey; }
     private:
         // 衝突後更新と画面外カリングに合わせて直接所有する。ComponentManagerへ二重登録しない。
-        std::optional<component::Animator> m_animator; // A1のみ。個体再構築時に破棄・初期化。
+        std::optional<component::Animator> m_animator; // A1/B1のみ。個体再構築時に破棄・初期化。
         std::string m_runKey; // 現在再生中の原本。時計と反転はAnimatorが所有する。
         enemyIdle::Direction m_facing = enemyIdle::Direction::E; // プール再構築時も右向きで開始。
         combat::EnemyConfig m_config; // 読込境界で検証した不変能力・外見。現在HPは別管理。
