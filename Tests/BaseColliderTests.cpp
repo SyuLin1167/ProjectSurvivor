@@ -62,8 +62,8 @@ void ActivateTestContext()
 {
     gameSystem::AppCtx::Activate();
     // 画像ハンドルは実画面で検証する。ここでは本番Animatorの時計・遷移を検証する。
-    for (const auto look : {combat::EnemyConfig::Look::Normal, combat::EnemyConfig::Look::Runner})
-    for (const auto& clip : enemyIdle::RunClipsFor(look))
+    for (const auto& [look, clips] : enemyIdle::runDefinitions)
+    for (const auto& clip : clips)
         gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(enemyIdle::RunDefinition(clip));
 }
 
@@ -264,6 +264,23 @@ void VerifyEnemyPursuit()
         objects.RemoveObject(base);
         objects.Update();
         require(enemy->RunFrame() == -1 && enemy->Facing() == facing, "Both types stop at Idle with retained facing");
+    }
+    // 未定義種は移動中もRunを作らず、Idle/専用描画を維持する。
+    for (const auto look : {combat::EnemyConfig::Look::Heavy, combat::EnemyConfig::Look::Charger,
+        combat::EnemyConfig::Look::Classic, combat::EnemyConfig::Look::Boss})
+    {
+        require(enemyIdle::FindRunClips(look) == nullptr, "Undefined Run has no A1 fallback");
+        object::ObjectManager objects;
+        objects.AddObject(new object::MovingBase(ReadStageConfig()));
+        auto config = initial;
+        config.look = look;
+        auto* enemy = new object::Enemy(ReadStageConfig().BaseCenter - math::Vector2f{500,0}, config);
+        objects.AddObject(enemy);
+        objects.InitBeforeUpdate();
+        const auto before = enemy->Center();
+        objects.Update();
+        require(enemy->Center().x > before.x && enemy->RunFrame() == -1 && enemy->RunKey().empty(),
+            "Moving undefined type keeps Idle or dedicated rendering");
     }
     dt = previousDt;
     gameSystem::AppCtx::Deactivate();

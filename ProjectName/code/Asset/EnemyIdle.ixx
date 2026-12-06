@@ -2,6 +2,7 @@
 import MyLib.Math.Vector2;
 import Object.EnemyConfig;
 import <array>;
+import <map>;
 import <string>;
 import <cmath>;
 import Asset.AnimationDef;
@@ -115,17 +116,31 @@ export namespace enemyIdle
         {Direction::SE, "EnemyRunner_Run_SE", 8, 0.40f},
         {Direction::S, "EnemyRunner_Run_S", 8, 0.48f}
     }};
-    /// <summary>Runを持つ敵種の素材一覧を取得する。</summary>
-    /// <param name="look">NormalまたはRunner。その他の敵はIdle専用。</param>
+    using RunClips = std::array<RunClip, 5>; // N/NE/E/SE/S、48px・中心原点の共通仕様。
+    // 対応敵種の唯一の登録表。方向定義とこの登録だけで読込・再生へ反映する。
+    inline const std::map<combat::EnemyConfig::Look, RunClips> runDefinitions{
+        {combat::EnemyConfig::Look::Normal, runClips},
+        {combat::EnemyConfig::Look::Runner, runnerRunClips}
+    };
+    /// <summary>Runの有無を初期化時に調べる。他種の素材で代替しない。</summary>
+    /// <param name="look">敵の外見。Idle専用・専用描画の外見も指定可能。</param>
+    /// <returns>静的な不変定義への参照。未登録ならnullptr。</returns>
+    inline const RunClips* FindRunClips(combat::EnemyConfig::Look look)
+    {
+        const auto found = runDefinitions.find(look);
+        if (found == runDefinitions.end()) return nullptr;
+        return &found->second;
+    }
+    /// <summary>登録済みのRun定義を取得する。未登録は標準atが拒否する。</summary>
+    /// <param name="look">Run定義に登録済みの外見。</param>
     /// <returns>アプリ全体で共有する5方向の不変定義。</returns>
     inline const std::array<RunClip, 5>& RunClipsFor(combat::EnemyConfig::Look look)
     {
-        if (look == combat::EnemyConfig::Look::Runner) return runnerRunClips;
-        return runClips;
+        return runDefinitions.at(look);
     }
     /// <summary>反転済み方向から対応するRun素材を取得する。</summary>
     /// <param name="source">SelectFrameで解決したN/NE/E/SE/S。</param>
-    /// <param name="look">NormalまたはRunner。省略時は従来のA1。</param>
+    /// <param name="look">Run定義に登録済みの外見。省略時は従来のA1。</param>
     /// <returns>寿命がアプリ全体に及ぶ不変定義。</returns>
     inline const RunClip& RunFor(Direction source, combat::EnemyConfig::Look look = combat::EnemyConfig::Look::Normal)
     {
