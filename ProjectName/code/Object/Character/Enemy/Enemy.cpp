@@ -36,10 +36,10 @@ namespace object
     
     void Enemy::Init()
     {
-        if (m_config.look == combat::EnemyConfig::Look::Normal)
+        if (m_config.look == combat::EnemyConfig::Look::Normal || m_config.look == combat::EnemyConfig::Look::Runner)
         {
             m_animator.emplace(this);
-            for (const auto& clip : enemyIdle::runClips) m_animator->AddAnim(clip.key);
+            for (const auto& clip : enemyIdle::RunClipsFor(m_config.look)) m_animator->AddAnim(clip.key);
         }
         // コライダー作成
         col2d::ColliderDef def{};
@@ -118,7 +118,7 @@ namespace object
                 if (moved)
                 {
                     const auto frame = enemyIdle::SelectFrame(m_facing, true);
-                    const std::string key = enemyIdle::RunFor(frame.source).key;
+                    const std::string key = enemyIdle::RunFor(frame.source, m_config.look).key;
                     // 再開は00。走行中の方向変更はAnimatorで周期を引き継ぎ、二重再生を防ぐ。
                     if (!m_runKey.empty())
                     {
