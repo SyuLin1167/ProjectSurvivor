@@ -36,12 +36,12 @@ namespace object
     
     void Enemy::Init()
     {
-        // Runの有無は素材表だけが決める。未定義なら従来のIdle描画を使う。
-        m_runClips = enemyIdle::FindRunClips(m_config.look);
-        if (m_runClips)
+        // 移動モーションの有無は素材表だけが決める。未定義なら従来のIdle描画を使う。
+        m_motionClips = enemyIdle::FindMotionClips(m_config.look);
+        if (m_motionClips)
         {
             m_animator.emplace(this);
-            for (const auto& clip : *m_runClips) m_animator->AddAnim(clip.key);
+            for (const auto& clip : *m_motionClips) m_animator->AddAnim(clip.key);
         }
         // コライダー作成
         col2d::ColliderDef def{};
@@ -120,21 +120,21 @@ namespace object
                 if (moved)
                 {
                     const auto frame = enemyIdle::SelectFrame(m_facing, true);
-                    const std::string key = m_runClips->at(static_cast<int>(frame.source)).key;
+                    const std::string key = enemyIdle::MotionFor(frame.source, *m_motionClips).key;
                     // 再開は00。走行中の方向変更はAnimatorで周期を引き継ぎ、二重再生を防ぐ。
-                    if (!m_runKey.empty())
+                    if (!m_motionKey.empty())
                     {
                         m_animator->Update(m_deltaTime);
-                        if (m_runKey != key) m_animator->SwitchAnim(key, m_runKey, true);
+                        if (m_motionKey != key) m_animator->SwitchAnim(key, m_motionKey, true);
                     }
-                    m_runKey = key;
+                    m_motionKey = key;
                     m_animator->SetFlipX(key, frame.reverseX);
                     m_animator->PlayAnim(key);
                 }
-                else if (!m_runKey.empty())
+                else if (!m_motionKey.empty())
                 {
-                    m_animator->StopAnim(m_runKey);
-                    m_runKey.clear();
+                    m_animator->StopAnim(m_motionKey);
+                    m_motionKey.clear();
                 }
             }
         }
@@ -177,7 +177,7 @@ namespace object
             {
                 // カリング後にどちらか一方だけ描画する。Animatorの自動描画とは併用しない。
                 // 48pxの中心(24,24)と足元(24,45)を32px Idleの(16,16)/(16,30)へ合わせる。
-                if (RunFrame() >= 0) m_animator->DrawAt(sp, enemyIdle::RunScale(m_config.idleScale));
+                if (MotionFrame() >= 0) m_animator->DrawAt(sp, enemyIdle::MotionScale(m_config.idleScale));
                 else enemyIdle::Draw(m_config, m_facing, sp);
                 // 既存の加速通知は残すが、輪郭線にして新素材の中央を塗りつぶさない。
                 if (m_config.look == combat::EnemyConfig::Look::Charger && m_config.IsCharging(m_moveTime))

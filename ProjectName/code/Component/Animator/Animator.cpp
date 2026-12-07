@@ -147,7 +147,8 @@ namespace component
     {
         const auto& state = m_states.at(animName);
         if (state.enable || state.animState == AnimState::STOP) return -1;
-        return static_cast<int>(state.nowFrame);
+        const auto anim = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(animName);
+        return anim.second.SourceFrame(state.nowFrame);
     }
 
     void Animator::DrawAt(math::Vector2f center, float scale)
@@ -178,7 +179,7 @@ namespace component
             const math::Vector2f sp = Camera::Instance().WorldToScreen(m_owner->AccessPos().NowPos());
             const auto& anim = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(animName);
             auto pos = sp + anim.second.size.Half();
-            DrawRotaGraphF(pos.x, pos.y, 1, 0, anim.first[(size_t)playState.nowFrame], true, playState.turnFrag);
+            DrawRotaGraphF(pos.x, pos.y, 1, 0, anim.first[anim.second.SourceFrame(playState.nowFrame)], true, playState.turnFrag);
         }
     }
 }
