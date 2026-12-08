@@ -102,6 +102,7 @@ export namespace enemyIdle
         int frameCount; // 横一列のコマ数。
         float loopSeconds; // 1周のゲーム秒。
         std::vector<int> frameTicks{}; // 任意のコマ時間比。空なら均等。時計はAnimatorが管理。
+        bool charging = false; // 既存AIの加速中に選ぶ素材。通常移動はfalse。
     };
     inline const std::array<MotionClip, 5> motionClips{{
         {Direction::N, "AshEnemyBasic_Run_N", 8, 0.48f},
@@ -128,6 +129,14 @@ export namespace enemyIdle
             {Direction::N, "EnemyHeavy_Walk_N", 8, 0.8f, {6,5,4,5,6,5,4,5}},
             {Direction::E, "EnemyHeavy_Walk_E", 8, 0.8f, {6,5,4,5,6,5,4,5}},
             {Direction::S, "EnemyHeavy_Walk_S", 8, 0.8f, {6,5,4,5,6,5,4,5}}
+        }},
+        {combat::EnemyConfig::Look::Charger, {
+            {Direction::N, "EnemyCharger_Move_N", 8, 0.96f},
+            {Direction::E, "EnemyCharger_Move_E", 8, 0.96f},
+            {Direction::S, "EnemyCharger_Move_S", 8, 0.96f},
+            {Direction::N, "EnemyCharger_Charge_N", 8, 0.40f, {}, true},
+            {Direction::E, "EnemyCharger_Charge_E", 8, 0.40f, {}, true},
+            {Direction::S, "EnemyCharger_Charge_S", 8, 0.40f, {}, true}
         }}
     };
     /// <summary>移動モーションの有無を初期化時に調べる。他種の素材で代替しない。</summary>
@@ -149,20 +158,22 @@ export namespace enemyIdle
     /// <summary>原本方向から移動モーションを取得する。3原本と5原本を同じ経路で扱う。</summary>
     /// <param name="source">反転解決済みの原本方向。</param>
     /// <param name="clips">初期化時に取得した不変の方向定義。</param>
+    /// <param name="charging">既存AIが示す加速状態。省略時は通常移動。</param>
     /// <returns>該当方向の定義。未定義の方向は設定誤りとして拒否する。</returns>
-    inline const MotionClip& MotionFor(Direction source, const MotionClips& clips)
+    inline const MotionClip& MotionFor(Direction source, const MotionClips& clips, bool charging = false)
     {
         for (const auto& clip : clips)
-            if (clip.direction == source) return clip;
+            if (clip.direction == source && clip.charging == charging) return clip;
         throw std::out_of_range("Motion direction is not defined");
     }
     /// <summary>反転済み方向から対応する移動素材を取得する。</summary>
     /// <param name="source">SelectFrameで解決したN/NE/E/SE/S。</param>
     /// <param name="look">移動モーション定義に登録済みの外見。省略時は従来のA1。</param>
+    /// <param name="charging">既存AIの加速状態。省略時は通常移動。</param>
     /// <returns>寿命がアプリ全体に及ぶ不変定義。</returns>
-    inline const MotionClip& MotionFor(Direction source, combat::EnemyConfig::Look look = combat::EnemyConfig::Look::Normal)
+    inline const MotionClip& MotionFor(Direction source, combat::EnemyConfig::Look look = combat::EnemyConfig::Look::Normal, bool charging = false)
     {
-        return MotionFor(source, MotionClipsFor(look));
+        return MotionFor(source, MotionClipsFor(look), charging);
     }
     /// <summary>方向別の枚数と周期から既存Animationの再生定義を作る。</summary>
     /// <param name="clip">原本の方向別定義。</param>

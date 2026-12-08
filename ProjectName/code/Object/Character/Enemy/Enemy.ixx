@@ -99,6 +99,7 @@ export namespace object
         const enemyIdle::MotionClips* m_motionClips = nullptr; // 静的な不変定義への非所有参照。未登録ならnull。
         std::optional<component::Animator> m_animator; // 移動モーション定義がある場合のみ生成。個体再構築時に初期化。
         std::string m_motionKey; // 現在再生中の原本。時計と反転はAnimatorが所有する。
+        bool m_motionCharging = false; // 最後に表示した動作。AI状態ではなく位相引継ぎの比較用。
         enemyIdle::Direction m_facing = enemyIdle::Direction::E; // プール再構築時も右向きで開始。
         combat::EnemyConfig m_config; // 読込境界で検証した不変能力・外見。現在HPは別管理。
         double m_moveTime{}; // 追跡中のゲーム秒。新しいプール個体は0から開始する。
