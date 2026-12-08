@@ -120,14 +120,22 @@ namespace object
                 if (moved)
                 {
                     const auto frame = enemyIdle::SelectFrame(m_facing, true);
-                    const std::string key = enemyIdle::MotionFor(frame.source, *m_motionClips).key;
-                    // 再開は00。走行中の方向変更はAnimatorで周期を引き継ぎ、二重再生を防ぐ。
+                    // 既存の追跡時計を使う。境界フレームは更新後の状態を表示し、移動積分は変更しない。
+                    const bool charging = m_config.IsCharging(m_moveTime);
+                    const std::string key = enemyIdle::MotionFor(frame.source, *m_motionClips, charging).key;
+                    // 同じ動作の方向変更だけ周期を引き継ぐ。Move/Chargeの切替と再開は00。
                     if (!m_motionKey.empty())
                     {
                         m_animator->Update(m_deltaTime);
-                        if (m_motionKey != key) m_animator->SwitchAnim(key, m_motionKey, true);
+                        if (m_motionKey != key)
+                        {
+                            const bool preservePhase = charging == m_motionCharging;
+                            if (!preservePhase) m_animator->StopAnim(key);
+                            m_animator->SwitchAnim(key, m_motionKey, preservePhase);
+                        }
                     }
                     m_motionKey = key;
+                    m_motionCharging = charging;
                     m_animator->SetFlipX(key, frame.reverseX);
                     m_animator->PlayAnim(key);
                 }

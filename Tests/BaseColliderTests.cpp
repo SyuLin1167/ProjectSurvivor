@@ -244,7 +244,7 @@ void VerifyEnemyPursuit()
     // 実際のCollider変位から全8方向を選ぶ。新規個体は常に00で始まる。
     const std::array<math::Vector2f, 8> travel{{{0,-1},{1,-1},{1,0},{1,1},{0,1},{-1,1},{-1,0},{-1,-1}}};
     dt = 1.0f / 60;
-    for (const auto look : {combat::EnemyConfig::Look::Normal, combat::EnemyConfig::Look::Runner, combat::EnemyConfig::Look::Heavy})
+    for (const auto look : {combat::EnemyConfig::Look::Normal, combat::EnemyConfig::Look::Runner, combat::EnemyConfig::Look::Heavy, combat::EnemyConfig::Look::Charger})
     for (int direction = 0; direction < 8; ++direction)
     {
         if (!enemyIdle::GetDefinition(look).eightDirections && direction % 2 != 0) continue;
@@ -266,9 +266,48 @@ void VerifyEnemyPursuit()
         objects.Update();
         require(enemy->MotionFrame() == -1 && enemy->Facing() == facing, "Both types stop at Idle with retained facing");
     }
+    // AIの既存時計と実Collider移動を通し、複数回のMove/Charge切替と停止を確認する。
+    for (int fps : {30,60,120})
+    for (int direction : {0,2,4,6})
+    {
+        dt = 1.0f / fps;
+        object::ObjectManager objects;
+        auto* base = new object::MovingBase(ReadStageConfig());
+        objects.AddObject(base);
+        auto config = initial;
+        config.look = combat::EnemyConfig::Look::Charger;
+        config.chargeMultiplier = 2;
+        config.chargeWait = 3;
+        config.chargeDuration = 0.6;
+        auto* enemy = new object::Enemy(ReadStageConfig().BaseCenter - travel[direction] * 3000, config);
+        objects.AddObject(enemy);
+        objects.InitBeforeUpdate();
+        require(enemy->MotionFrame() == -1, "Fresh Charger has no animation state");
+        double elapsed = 0;
+        bool previousCharge = false;
+        int transitions = 0;
+        for (int tick = 0; tick < fps * 7; ++tick)
+        {
+            objects.Update();
+            elapsed += dt;
+            const bool charging = config.IsCharging(elapsed);
+            const auto source = enemyIdle::SelectFrame(enemy->Facing(), true).source;
+            require(enemy->MotionKey() == enemyIdle::MotionFor(source, config.look, charging).key,
+                "Actual AI selects Move or Charge for every direction");
+            if (charging != previousCharge)
+            {
+                require(enemy->MotionFrame() == 0, "Motion change resets to frame zero");
+                ++transitions;
+            }
+            previousCharge = charging;
+        }
+        require(transitions == 3 && previousCharge, "Move Charge Move Charge follows original AI cycle");
+        objects.RemoveObject(base);
+        objects.Update();
+        require(enemy->MotionFrame() == -1 && enemy->MotionKey().empty(), "Stopped Charge returns to Idle");
+    }
     // 未定義種は移動中もRunを作らず、Idle/専用描画を維持する。
-    for (const auto look : {combat::EnemyConfig::Look::Charger,
-        combat::EnemyConfig::Look::Classic, combat::EnemyConfig::Look::Boss})
+    for (const auto look : {combat::EnemyConfig::Look::Classic, combat::EnemyConfig::Look::Boss})
     {
         require(enemyIdle::FindMotionClips(look) == nullptr, "Undefined Run has no A1 fallback");
         object::ObjectManager objects;
@@ -2631,7 +2670,7 @@ void VerifyEnemyIdle()
         }
     require(loaded == 16, "Four types load sixteen originals");
     ActivateTestContext();
-    for (const auto look : {combat::EnemyConfig::Look::Normal, combat::EnemyConfig::Look::Runner, combat::EnemyConfig::Look::Heavy})
+    for (const auto look : {combat::EnemyConfig::Look::Normal, combat::EnemyConfig::Look::Runner, combat::EnemyConfig::Look::Heavy, combat::EnemyConfig::Look::Charger})
     for (const auto& clip : MotionClipsFor(look))
     {
         const std::string key = clip.key;
@@ -2668,7 +2707,7 @@ void VerifyEnemyIdle()
         }
     }
     // 方向変更を繰り返しても1原本だけが再生し、反転も原本の周期を使う。
-    for (const auto look : {combat::EnemyConfig::Look::Normal, combat::EnemyConfig::Look::Runner, combat::EnemyConfig::Look::Heavy})
+    for (const auto look : {combat::EnemyConfig::Look::Normal, combat::EnemyConfig::Look::Runner, combat::EnemyConfig::Look::Heavy, combat::EnemyConfig::Look::Charger})
     {
         component::Animator animator;
         for (const auto& clip : MotionClipsFor(look)) animator.AddAnim(clip.key);
@@ -2697,6 +2736,41 @@ void VerifyEnemyIdle()
         animator.AddAnim(shorter.name);
         animator.SwitchAnim(shorter.name, previous, true);
         require(animator.FrameIndex(shorter.name) == int(0.21f / MotionFor(Direction::E, look).loopSeconds * 6), "Eight to six frames retains normalized phase");
+    }
+    // Chargeでも方向変更は位相を維持し、動作変更では一つだけを先頭から表示する。
+    {
+        const auto& clips = MotionClipsFor(combat::EnemyConfig::Look::Charger);
+        component::Animator animator;
+        for (const auto& clip : clips) animator.AddAnim(clip.key);
+        std::string previous = MotionFor(Direction::E, clips).key;
+        animator.PlayAnim(previous);
+        animator.Update(0.25f);
+        for (bool charging : {true, false, true})
+        {
+            const std::string next = MotionFor(Direction::E, clips, charging).key;
+            animator.StopAnim(next);
+            animator.SwitchAnim(next, previous, false);
+            require(animator.FrameIndex(next) == 0 && animator.FrameIndex(previous) == -1,
+                "Move Charge switch resets and hides previous animation");
+            previous = next;
+            animator.Update(0.15f);
+            const int phase = animator.FrameIndex(previous);
+            for (const auto direction : {Direction::N, Direction::E, Direction::S, Direction::W})
+            {
+                const auto frame = SelectFrame(direction, true);
+                const std::string key = MotionFor(frame.source, clips, charging).key;
+                animator.SwitchAnim(key, previous, true);
+                animator.SetFlipX(key, frame.reverseX);
+                require(animator.FrameIndex(key) == phase && animator.IsFlipped(key) == frame.reverseX,
+                    "D1 direction and W mirror preserve phase");
+                for (const auto& clip : clips)
+                    if (key != clip.key) require(animator.FrameIndex(clip.key) == -1, "Only one D1 motion is visible");
+                previous = key;
+            }
+        }
+        animator.StopAnim(previous);
+        animator.PlayAnim(previous);
+        require(animator.FrameIndex(previous) == 0, "D1 stop restart resets frame");
     }
     // 採用素材の不均等コマ時間を独立した累積境界で確認する。
     const auto heavy = MotionDefinition(MotionFor(Direction::E, combat::EnemyConfig::Look::Heavy));
