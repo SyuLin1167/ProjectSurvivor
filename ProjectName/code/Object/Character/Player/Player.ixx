@@ -2,6 +2,9 @@
 
 import Scene.StageConfig;
 import Component.MoveWithKey;
+import Component.Animator;
+import Asset.PlayerGuard;
+import <string>;
 import Progression.ProgressionState;
 import Object.PlayerAttackConfig;
 
@@ -90,11 +93,29 @@ export namespace object
         /// <returns>ゲーム秒。</returns>
         float AttackInterval() const { return m_attack.Interval; }
 
+        /// <summary>停止中も保持する表示方向。</summary>
+        /// <returns>採用原本に対応する8方向。</returns>
+        playerGuard::Direction Facing() const { return m_facing; }
+        /// <summary>現在のWalk表示フレーム。時計はAnimatorが所有する。</summary>
+        /// <returns>0始まりの原本番号。Idle中は-1。</returns>
+        int MotionFrame() const
+        {
+            if (m_motionKey.empty()) return -1;
+            return m_animator.FrameIndex(m_motionKey);
+        }
+
         PlayerData pData; // プレイヤー情報
         col2d::ColliderID id;   // コライダーの識別子
     private:
         /// <summary>1更新につき最大1体へ、承認済みの自動攻撃を適用する。</summary>
         void UpdateAutoAttack();
+        /// <summary>実変位から表示を選び、既存Animatorを一度更新する。Alpha表示でのみ呼ぶ。</summary>
+        /// <param name="delta">衝突解決後の変位(u)。</param>
+        void UpdateAppearance(math::Vector2f delta);
+        // 自動Component更新・描画へ登録せず、衝突後に一度だけ更新して描画を排他選択する。
+        component::Animator m_animator;
+        playerGuard::Direction m_facing = playerGuard::Direction::E; // 新規Playは右向きIdle。
+        std::string m_motionKey; // 現在のWalk。空ならIdle。独自時計は持たない。
         combat::PlayerAttackConfig m_attack{};
         combat::PlayerAttackConfig m_baseAttack{};
         component::MoveWithKey* m_move = nullptr; // Initで生成し、ComponentManagerがPlay中保持。
