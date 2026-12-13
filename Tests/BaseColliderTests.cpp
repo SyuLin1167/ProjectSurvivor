@@ -19,6 +19,7 @@ import MyLib.Math.Vector2;
 import MyLib.Shape.Rect;
 import Object.Enemy;
 import Asset.EnemyIdle;
+import Asset.PlayerGuard;
 import Asset.Animation;
 import Component.Animator;
 import Object.Player;
@@ -61,6 +62,8 @@ import <stdexcept>;
 void ActivateTestContext()
 {
     gameSystem::AppCtx::Activate();
+    for (const auto& clip : playerGuard::definitions)
+        gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(playerGuard::WalkDefinition(clip));
     // 画像ハンドルは実画面で検証する。ここでは本番Animatorの時計・遷移を検証する。
     for (const auto& [look, clips] : enemyIdle::motionDefinitions)
     for (const auto& clip : clips)
@@ -2833,9 +2836,75 @@ void VerifyEnemyIdle()
     std::cout << "PASS: enemy Idle directions, mirror selection, stationary facing and sixteen assets\n";
 }
 
+/// <summary>実Playerの衝突後変位から8方向選択・停止・再開を検証する。画像・入力装置は不要。</summary>
+void VerifyPlayerGuardMotion()
+{
+    ActivateTestContext();
+    using playerGuard::Direction;
+    auto& dt = const_cast<float&>(gameSystem::FrameRate::GetDeltaTime());
+    const float previousDt = dt;
+    dt = 0.02f;
+    const std::array<math::Vector2f, 8> directions{{{0,-1},{1,-1},{1,0},{1,1},{0,1},{-1,1},{-1,0},{-1,-1}}};
+    for (int trial = 0; trial < 2; ++trial)
+    {
+        object::ObjectManager objects;
+        auto* player = new object::Player(stage::StageConfig::FromJson(gameSystem::AppCtx::FileSystem().jsonIO.Load("ProjectName/resources/data/Phase1Config.json")), combat::PlayerAttackConfig{});
+        objects.AddObject(player);
+        objects.InitBeforeUpdate();
+        require(player->Facing() == Direction::E && player->MotionFrame() == -1, "Fresh Player starts east Idle");
+        const auto tick = [&](math::Vector2f delta)
+        {
+            // キー入力を合成せず、通常Updateが受け取る変位を実Colliderへ通す。
+            player->AccessVel().NowPos() = delta;
+            player->Update();
+            objects.Colliders().Step();
+            player->LateUpdate();
+        };
+        for (int direction = 0; direction < 8; ++direction)
+        {
+            const auto facing = static_cast<Direction>(direction);
+            tick(directions.at(direction));
+            require(player->Facing() == facing && player->MotionFrame() >= 0, "Actual Player chooses all eight Walks");
+            // 同じ周期内の別方向へ切り替えても先頭へ戻らない。
+            for (int step = 0; step < 8; ++step) tick(directions.at(direction));
+            require(player->MotionFrame() > 0, "Walk advances through Animator");
+            const int before = player->MotionFrame();
+            tick(directions.at((direction + 1) % 8));
+            require(player->MotionFrame() == before || player->MotionFrame() == (before + 1) % 8,
+                "Direction change keeps cycle phase");
+            const auto lastFacing = player->Facing();
+            tick({0,0});
+            require(player->MotionFrame() == -1 && player->Facing() == lastFacing, "Stop displays last Idle");
+            tick(directions.at(direction));
+            require(player->MotionFrame() == 0, "Restart begins at first Walk frame");
+            tick({0,0});
+        }
+        require(player->pData.size.x == 32 && player->pData.size.y == 32, "Visual upgrade preserves Collider size");
+    }
+    // 描画中心+アンカー差がCollider下辺中央に一致。全方向で同じ補正を利用する。
+    const auto center = playerGuard::DrawCenter({100,200}, {32,32});
+    require(center.x == 116 && center.y == 211 && center.y + 21 == 232, "48px anchor matches 32px Collider foot");
+    component::Animator animator;
+    for (const auto& clip : playerGuard::definitions) animator.AddAnim(clip.walkKey);
+    std::string previous;
+    for (const auto& clip : playerGuard::definitions)
+    {
+        if (previous.empty()) animator.PlayAnim(clip.walkKey);
+        else animator.SwitchAnim(clip.walkKey, previous, true);
+        require(!animator.IsFlipped(clip.walkKey), "Player uses originals without mirroring");
+        for (const auto& other : playerGuard::definitions)
+            if (std::string(other.walkKey) != clip.walkKey) require(animator.FrameIndex(other.walkKey) == -1, "Only one Player Walk visible");
+        animator.Update(0.02f);
+        previous = clip.walkKey;
+    }
+    dt = previousDt;
+    gameSystem::AppCtx::Deactivate();
+    std::cout << "PASS: PlayerGuard eight originals, actual movement, phase, stop/restart, fresh state and anchor\n";
+}
 int main() try
 {
     VerifyEnemyIdle();
+    VerifyPlayerGuardMotion();
     VerifyJsonValue();
     VerifyCategoryLifetime();
     VerifyContactResolution();

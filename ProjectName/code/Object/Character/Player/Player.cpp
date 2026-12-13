@@ -13,7 +13,9 @@ import MyLib.KeyStatus;
 import MyLib.Math.Vector2;
 import GameSystem.Camera;
 import Component.MoveWithKey;
-import Asset.AlphaSprites;
+import Asset.PlayerGuard;
+import Asset.EnemyIdle;
+import <cmath>;
 import Collider;
 
 using namespace gameSystem;
@@ -45,6 +47,9 @@ namespace object
 
     void Player::Init()
     {
+        // Playの読込境界で登録済みの定義を使う。新しいPlayerは全Walk停止状態で開始する。
+        if (m_stageConfig.alphaCombat)
+            for (const auto& definition : playerGuard::definitions) m_animator.AddAnim(definition.walkKey);
         // 初期位置設定
         m_pos = pData.pos;
 
@@ -147,13 +152,40 @@ namespace object
 
     void Player::LateUpdate()
     {
+        const auto previousPosition = m_pos;
         // 座標更新
         m_pos = ColMgr().GetCollider(id)->GetColliderDef()->localPos;
+
+        if (m_stageConfig.alphaCombat) UpdateAppearance(m_pos - previousPosition);
 
         // 速度更新
         m_velocity = ColMgr().GetCollider(id)->GetVelocity();
         // 衝突更新後の実座標から追従中心を更新し、描画とカメラのずれを防ぐ。
         m_cameraCenter = m_pos + pData.size.Half();
+    }
+
+    void Player::UpdateAppearance(math::Vector2f delta)
+    {
+        // 入力ではなく衝突解決後の変位から選ぶ。壁に押し付けた状態で足踏みさせない。
+        m_facing = enemyIdle::Quantize(delta, m_facing, true);
+        const bool moving = std::abs(delta.x) > 0.0001f || std::abs(delta.y) > 0.0001f;
+        if (moving)
+        {
+            const auto* nextKey = playerGuard::ForDirection(m_facing).walkKey;
+            if (m_motionKey.empty())
+                m_animator.PlayAnim(nextKey);
+            else
+                m_animator.SwitchAnim(nextKey, m_motionKey, true);
+            m_motionKey = nextKey;
+            m_animator.Update(m_deltaTime);
+        }
+        else if (!m_motionKey.empty())
+        {
+            // 停止で先頭へ戻す。IdleとWalkはDrawで排他的に描画する。
+            m_animator.StopAnim(m_motionKey);
+            m_motionKey.clear();
+        }
+
     }
 
     void Player::Draw()
@@ -164,16 +196,19 @@ namespace object
             const auto hit = Camera::Instance().WorldToScreen(target ? target->Center() : m_lastHitCenter);
             m_hitEffect.Draw(int(hit.x), int(hit.y));
         }
-        const auto p = Camera::Instance().WorldToScreen(m_pos);
-        if (m_stageConfig.alphaCombat)
+        // 画像を使わないclassic/C1比較表示は既存の青矩形を維持する。
+        if (!m_stageConfig.alphaCombat)
         {
-            alphaSprites::Draw(alphaSprites::Sprite::Player, int(p.x), int(p.y), int(pData.size.x));
+            const auto p = Camera::Instance().WorldToScreen(m_pos);
+            DrawBox(int(p.x), int(p.y), int(p.x + pData.size.x), int(p.y + pData.size.y), GetColor(40, 140, 255), true);
+            DrawString(int(p.x + 10), int(p.y + 6), "P", GetColor(255, 255, 255));
             return;
         }
-        DrawBox(static_cast<int>(p.x), static_cast<int>(p.y),
-            static_cast<int>(p.x + pData.size.x), static_cast<int>(p.y + pData.size.y),
-            GetColor(40, 140, 255), true);
-        DrawString(static_cast<int>(p.x + 10), static_cast<int>(p.y + 6),
-            "P", GetColor(255, 255, 255));
+        // Collider下辺中央へ(24,45)を合わせる。32pxの当たり判定は変更しない。
+        const auto center = Camera::Instance().WorldToScreen(playerGuard::DrawCenter(m_pos, pData.size));
+        if (m_motionKey.empty())
+            playerGuard::DrawIdle(m_facing, center);
+        else
+            m_animator.DrawAt(center, 1.0f);
     }
 }

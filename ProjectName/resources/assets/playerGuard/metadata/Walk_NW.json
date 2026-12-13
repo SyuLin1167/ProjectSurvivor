@@ -1,0 +1,48 @@
+﻿{
+    "direction":  "NW",
+    "anchorCandidate":  [
+                            24,
+                            45
+                        ],
+    "loop":  true,
+    "loopSeconds":  0.64,
+    "fps":  12.5,
+    "canvas":  [
+                   48,
+                   48
+               ],
+    "frames":  [
+                   {
+                       "durationMs":  80,
+                       "file":  "Walk/NW/PlayerGuard_Walk_NW_00.png"
+                   },
+                   {
+                       "durationMs":  80,
+                       "file":  "Walk/NW/PlayerGuard_Walk_NW_01.png"
+                   },
+                   {
+                       "durationMs":  80,
+                       "file":  "Walk/NW/PlayerGuard_Walk_NW_02.png"
+                   },
+                   {
+                       "durationMs":  80,
+                       "file":  "Walk/NW/PlayerGuard_Walk_NW_03.png"
+                   },
+                   {
+                       "durationMs":  80,
+                       "file":  "Walk/NW/PlayerGuard_Walk_NW_04.png"
+                   },
+                   {
+                       "durationMs":  80,
+                       "file":  "Walk/NW/PlayerGuard_Walk_NW_05.png"
+                   },
+                   {
+                       "durationMs":  80,
+                       "file":  "Walk/NW/PlayerGuard_Walk_NW_06.png"
+                   },
+                   {
+                       "durationMs":  80,
+                       "file":  "Walk/NW/PlayerGuard_Walk_NW_07.png"
+                   }
+               ]
+}

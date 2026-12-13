@@ -516,5 +516,7 @@
   <ItemGroup>
     <ClCompile Include="..\code\Asset\EnemyIdle.ixx"><Filter>Asset</Filter></ClCompile>
     <ClCompile Include="..\code\Asset\EnemyIdle.cpp"><Filter>Asset</Filter></ClCompile>
+    <ClCompile Include="..\code\Asset\PlayerGuard.cpp"><Filter>Asset</Filter></ClCompile>
+    <ClCompile Include="..\code\Asset\PlayerGuard.ixx"><Filter>Asset</Filter></ClCompile>
   </ItemGroup>
 </Project>
