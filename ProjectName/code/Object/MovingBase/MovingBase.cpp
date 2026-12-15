@@ -5,7 +5,7 @@ module Object.MovingBase;
 import Object.BaseMotion;
 import MyLib.File.FileSystem;
 import GameSystem.Camera;
-import Asset.AlphaSprites;
+import Asset.ArcaneCaravan;
 import GameSystem.CameraGeometry;
 import GameSystem.Window;
 import MyLib.Shape.Rect;
@@ -30,6 +30,7 @@ namespace object
 
     void MovingBase::Init()
     {
+        if (m_config.alphaCombat) m_animator.AddAnim(arcaneCaravan::moveKey);
         // 承認値は中心、RectColliderは左上。Pと同じ座標契約を使用する。
         const auto size = m_config.BaseSize;
         m_pos = m_config.BaseCenter - size.Half();
@@ -85,7 +86,23 @@ namespace object
 
     void MovingBase::LateUpdate()
     {
+        const float previousX = m_pos.x;
         m_pos = ColMgr().GetCollider(m_id)->GetColliderDef()->localPos;
+        if (m_config.alphaCombat)
+        {
+            // 実変位で再生する。ただし終端へ届いたフレームは既存の停止位置を優先してIdleにする。
+            // 敵の攻撃対象・進行距離・移動速度はこの表示判定から変更しない。
+            if (m_pos.x > previousX && Center().x < m_config.TrialEndX)
+            {
+                m_animator.PlayAnim(arcaneCaravan::moveKey);
+                m_animator.Update(m_deltaTime);
+            }
+            else
+            {
+                // Stopが先頭へ戻すため、再開時にも前回のコマを持ち越さない。
+                m_animator.StopAnim(arcaneCaravan::moveKey);
+            }
+        }
     }
 
     void MovingBase::CheckPickup(math::Vector2f center, math::Vector2f size)
@@ -125,18 +142,23 @@ namespace object
         const auto screen = gameSystem::Window::GetWindowData()->SIZE;
         const shape::Rect viewport{{0, 0}, {static_cast<float>(screen.x), static_cast<float>(screen.y)}};
         const shape::Rect baseRect{gameSystem::Camera::Instance().WorldToScreen(m_pos), size};
+        if (m_config.alphaCombat)
+        {
+            const auto visual = arcaneCaravan::VisualBounds(math::Vector2f{baseRect.Left(), baseRect.Top()}, size);
+            // Colliderが画面外でも馬が見える場合があるため、全キャンバスで除外する。
+            if (visual.AABB(viewport))
+            {
+                if (MotionFrame() < 0) arcaneCaravan::DrawIdle(visual.Center());
+                else m_animator.DrawAt(visual.Center(), 1.0f);
+            }
+            // 被害枠は従来のCollider基準を維持し、シールドで防いだ攻撃には表示しない。
+            m_hurtEffect.Draw(int(baseRect.Left()), int(baseRect.Top()), int(baseRect.Right()), int(baseRect.Bottom()));
+            return;
+        }
         const auto marker = cameraGeometry::BaseMarker(baseRect, viewport);
-        // 描画だけを省く。Update/LateUpdateと進行値・距離の表示は画面外でも継続する。
+        // 画像を使わない比較経路は既存の矩形表示・画面外判定を維持する。
         if (!marker.offscreen)
         {
-            if (m_config.alphaCombat)
-            {
-                const int x = int(baseRect.Left()), y = int(baseRect.Top());
-                alphaSprites::DrawCaravan(x, y);
-                // シールドで防いだ攻撃には被害枠を表示しない。
-                m_hurtEffect.Draw(x, y, int(baseRect.Right()), int(baseRect.Bottom()));
-                return;
-            }
             DrawBox(static_cast<int>(baseRect.Left()), static_cast<int>(baseRect.Top()),
                 static_cast<int>(baseRect.Right()), static_cast<int>(baseRect.Bottom()),
                 GetColor(255, 155, 40), true);

@@ -20,6 +20,7 @@ import MyLib.Shape.Rect;
 import Object.Enemy;
 import Asset.EnemyIdle;
 import Asset.PlayerGuard;
+import Asset.ArcaneCaravan;
 import Asset.Animation;
 import Component.Animator;
 import Object.Player;
@@ -64,6 +65,7 @@ void ActivateTestContext()
     gameSystem::AppCtx::Activate();
     for (const auto& clip : playerGuard::definitions)
         gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(playerGuard::WalkDefinition(clip));
+    gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(arcaneCaravan::MoveDefinition());
     // 画像ハンドルは実画面で検証する。ここでは本番Animatorの時計・遷移を検証する。
     for (const auto& [look, clips] : enemyIdle::motionDefinitions)
     for (const auto& clip : clips)
@@ -2901,10 +2903,53 @@ void VerifyPlayerGuardMotion()
     gameSystem::AppCtx::Deactivate();
     std::cout << "PASS: PlayerGuard eight originals, actual movement, phase, stop/restart, fresh state and anchor\n";
 }
+/// <summary>実MovingBaseの移動・終端停止・再開と共有Animatorの周期を、画像なしで確認する。</summary>
+void VerifyCaravanMotion()
+{
+    ActivateTestContext();
+    auto config = stage::StageConfig::FromJson(gameSystem::AppCtx::FileSystem().jsonIO.Load("ProjectName/resources/data/Phase1Config.json"));
+    auto& dt = const_cast<float&>(gameSystem::FrameRate::GetDeltaTime());
+    const float previousDt = dt;
+    for (int fps : {30,60,120})
+    for (int trial = 0; trial < 2; ++trial)
+    {
+        object::ObjectManager objects;
+        auto* base = new object::MovingBase(config);
+        objects.AddObject(base);
+        objects.InitBeforeUpdate();
+        require(base->MotionFrame() == -1, "Fresh caravan starts Idle");
+        dt = 1.0f / fps;
+        for (int frame = 0; frame < fps * 2; ++frame) objects.Update();
+        require(std::abs(base->Center().x - config.BaseCenter.x - 160) < 0.1f, "Motion preserves 80u/s");
+        require(base->MotionFrame() == 1, "Caravan uses 0.96s loop once per game update");
+        // 時間ゼロで座標が動かない状態から再開しても、表示だけが以前の周期を持ち越さない。
+        dt = 0;
+        objects.Update();
+        require(base->MotionFrame() == -1, "Stationary caravan displays Idle");
+        dt = 1.0f / fps;
+        objects.Update();
+        require(base->MotionFrame() == 0, "Caravan restarts from first frame");
+        // 既存移動で終端へ進める。到達後もColliderとHP処理は有効なまま残る。
+        for (int frame = 0; frame < fps * 60; ++frame) objects.Update();
+        require(std::abs(base->Center().x - config.TrialEndX) < 0.01f, "Caravan stops at endpoint");
+        require(base->MotionFrame() == -1, "Endpoint caravan displays Idle");
+    }
+    dt = previousDt;
+    gameSystem::AppCtx::Deactivate();
+    // 画像がColliderより広いため、馬だけが画面に入るケースも描画対象にする。
+    const auto visual = arcaneCaravan::VisualBounds({100, 200}, {96, 64});
+    require(visual.Left() == 105 && visual.Top() == 177 && visual.Right() == 233 && visual.Bottom() == 273,
+        "Caravan anchor maps to collider bottom center without changing collider");
+    const shape::Rect viewport{{0, 0}, {1280, 720}};
+    require(arcaneCaravan::VisualBounds({-120, 100}, {96, 64}).AABB(viewport),
+        "Horse remains visible when collider is outside viewport");
+    std::cout << "PASS: caravan movement animation, endpoint, restart, fresh state and visual anchor\n";
+}
 int main() try
 {
     VerifyEnemyIdle();
     VerifyPlayerGuardMotion();
+    VerifyCaravanMotion();
     VerifyJsonValue();
     VerifyCategoryLifetime();
     VerifyContactResolution();

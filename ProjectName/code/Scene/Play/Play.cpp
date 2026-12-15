@@ -25,6 +25,7 @@ import GameSystem.FrameRate;
 import Asset.AlphaSprites;
 import Asset.EnemyIdle;
 import Asset.PlayerGuard;
+import Asset.ArcaneCaravan;
 import AppContext;
 
 using namespace gameSystem;
@@ -95,6 +96,7 @@ namespace scene
         if (world.alphaCombat)
         {
             m_drops.emplace(m_objManager->Colliders());
+            arcaneCaravan::Load();
             playerGuard::Load(); // 画像不要のclassic比較経路は維持する。
             alphaSprites::Load();
             enemyIdle::Load();
