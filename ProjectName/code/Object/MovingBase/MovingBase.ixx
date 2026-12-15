@@ -1,6 +1,8 @@
 ﻿export module Object.MovingBase;
 import Object.GameObject;
 import Component.CombatEffect;
+import Component.Animator;
+import Asset.ArcaneCaravan;
 import Scene.StageConfig;
 import MyLib.Shape.Rect;
 
@@ -23,7 +25,7 @@ export namespace object
         void Update() override;
         /// <summary>衝突処理後の座標を読み戻す。</summary>
         void LateUpdate() override;
-        /// <summary>可視の拠点矩形を描画する。画面座標のHUDはPlayが担当する。</summary>
+        /// <summary>可視の馬車全体を描画する。ColliderとHUDの基準座標は変更しない。</summary>
         void Draw() override;
         /// <summary>拠点の更新・参照に使用するタグを返す。</summary>
         /// <returns>拠点を識別するObjectTag::BASE。</returns>
@@ -64,7 +66,16 @@ export namespace object
         /// <summary>表示領域と画面外マーカーの計算に使う寸法を返す。</summary>
         /// <returns>拠点の幅・高さ（u）。</returns>
         math::Vector2f Size() const { return m_config.BaseSize; }
+        /// <summary>現在のMove表示フレームを返す。時計は既存Animatorが管理する。</summary>
+        /// <returns>0始まりのフレーム番号。Idleまたは画像不要モードでは-1。</returns>
+        int MotionFrame() const
+        {
+            if (!m_config.alphaCombat) return -1;
+            return m_animator.FrameIndex(arcaneCaravan::moveKey);
+        }
     private:
+        // 自動Component更新/描画には登録せず、衝突後に一度だけ更新する。
+        component::Animator m_animator;
         shape::Rect m_explorationSite{{0, 0}, {32, 32}};
         bool m_collected{};
         bool m_delivered{};

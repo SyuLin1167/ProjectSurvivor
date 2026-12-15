@@ -173,6 +173,8 @@
     <ClCompile Include="..\code\Asset\EnemyIdle.ixx" />
     <ClCompile Include="..\code\Asset\EnemyIdle.cpp" />
     <ClCompile Include="..\code\Asset\PlayerGuard.cpp" />
+    <ClCompile Include="..\code\Asset\ArcaneCaravan.cpp" />
+    <ClCompile Include="..\code\Asset\ArcaneCaravan.ixx" />
     <ClCompile Include="..\code\Asset\PlayerGuard.ixx" />
     <ClCompile Include="..\code\Component\CombatEffect.ixx" />
     <ClCompile Include="..\code\Object\Item\Item.ixx" />
