@@ -96,6 +96,7 @@ namespace scene
         if (world.alphaCombat)
         {
             m_drops.emplace(m_objManager->Colliders());
+            object::Map::LoadTiles();
             arcaneCaravan::Load();
             playerGuard::Load(); // 画像不要のclassic比較経路は維持する。
             alphaSprites::Load();

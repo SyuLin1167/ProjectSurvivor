@@ -14,6 +14,9 @@ export namespace object
     export class Map final :public GameObject
     {
     public:
+        /// <summary>LoadingScene内で採用済み背景7枚を既存AssetManagerへ登録する。</summary>
+        static void LoadTiles();
+
         /// @brief 検証済みの寸法を使って見下ろしマップを構築する。
         /// @param config この試行の設定。
         explicit Map(const stage::StageConfig& config);

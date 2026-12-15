@@ -5,6 +5,11 @@
 module Object.Map;
 
 import Scene.StageConfig;
+import Asset.Graph;
+import AppContext;
+import <array>;
+import <cstdint>;
+import <string>;
 import GameSystem.Camera;
 import GameSystem.Window;
 
@@ -13,6 +18,53 @@ using namespace math;
 
 namespace object
 {
+    namespace
+    {
+        constexpr int tileSize = 32; // 採用原本の1倍表示。Colliderやワールド寸法とは独立する。
+        constexpr std::array<const char*, 7> tileNames{
+            "01_Waste_A", "02_Waste_B", "03_Road_A", "04_Road_B",
+            "05_Edge_N", "06_Edge_S", "07_Waste_Stones"};
+
+        /// <summary>ワールド格子から表示タイルだけを選ぶ。乱数状態を進めず、Retryでも配置を維持する。</summary>
+        /// <param name="column">0以上のワールド列。</param>
+        /// <param name="row">0以上のワールド行。</param>
+        /// <param name="roadRow">キャラバン進行線を含む行。</param>
+        /// <returns>tileNames内の描画用添字。</returns>
+        int TileIndex(int column, int row, int roadRow)
+        {
+            // 境界は上下各1行、中央は道路4行。接続面は採用素材の向きをそのまま使用する。
+            if (row == roadRow - 3) return 4;
+            if (row == roadRow + 2) return 5;
+            // 座標を混ぜて短い縞状反復を避ける。符号なし演算の折り返しは意図したもの。
+            std::uint32_t pattern = std::uint32_t(column) * 0x9e3779b9u ^ std::uint32_t(row) * 0x85ebca6bu;
+            pattern ^= pattern >> 16;
+            pattern *= 0x7feb352du;
+            pattern ^= pattern >> 15;
+            const auto variant = pattern % 100;
+            if (row >= roadRow - 2 && row <= roadRow + 1)
+            {
+                if (variant < 65) return 2;
+                return 3;
+            }
+            // 制作メモの混合例を採用。石は荒野だけに約9%置き、道上の細脚と競合させない。
+            if (variant < 62) return 0;
+            if (variant < 91) return 1;
+            return 6;
+        }
+    }
+
+    void Map::LoadTiles()
+    {
+        auto& assets = AppCtx::AssetMgr();
+        auto* graphs = assets.Fetch<asset::Graph>();
+        for (const auto* name : tileNames)
+        {
+            // 共有画像はLoadingSceneで初回だけ取得し、区間/Retryでは再利用する。
+            if (graphs->GetHandle(name) < 0)
+                assets.LoadAsync<asset::Graph>(name, "pilgrimRoad/" + std::string(name) + ".png");
+        }
+    }
+
     Map::Map(const stage::StageConfig& config)
         : m_stageConfig(config) {}
     void Map::Init()
@@ -34,43 +86,29 @@ namespace object
         const int endY = static_cast<int>((std::min)(m_stageConfig.WorldHeight, offset.y + screen.y));
         if (m_stageConfig.alphaCombat)
         {
-            // 敵の細い脚と競合しないよう、地面は青灰の大きな色面を基準にする。
-            // 本タイル制作前の表示基準。画面サイズで伸縮せず、32uのワールド格子に固定する。
-            constexpr int tile = 32;
-            const auto origin = camera.WorldToScreen(0, 0);
-            const auto edge = camera.WorldToScreen(m_stageConfig.WorldWidth, m_stageConfig.WorldHeight);
-            DrawBox(int(origin.x), int(origin.y), int(edge.x), int(edge.y), GetColor(29, 31, 35), TRUE);
-            const int firstColumn = (std::max)(0, int(offset.x) / tile);
-            const int lastColumn = (endX + tile - 1) / tile;
-            const int roadY = int(m_stageConfig.BaseCenter.y);
-            // 緩い路肩の幅変化を固定パターンで作る。細かいノイズと一直線の縁取りは避ける。
-            constexpr int shoulders[]{0, 0, 8, 8, 16, 8, 8, 0, -8, -8, 0, 8, 0, 0, -8, 0};
+            // 原本7枚を加工せず、可視格子だけ1倍で描く。配置はカメラではなくワールド座標に固定する。
+            const int firstColumn = (std::max)(0, int(offset.x) / tileSize);
+            const int firstRow = (std::max)(0, int(offset.y) / tileSize);
+            const int lastColumn = (endX + tileSize - 1) / tileSize;
+            const int lastRow = (endY + tileSize - 1) / tileSize;
+            const int roadRow = int(m_stageConfig.BaseCenter.y) / tileSize;
+            std::array<int, 7> handles{};
+            auto* graphs = AppCtx::AssetMgr().Fetch<asset::Graph>();
+            for (size_t i = 0; i < tileNames.size(); ++i) handles[i] = graphs->GetHandle(tileNames[i]);
+            const int previousMode = GetDrawMode();
+            SetDrawMode(DX_DRAWMODE_NEAREST);
+            for (int row = firstRow; row < lastRow; ++row)
             for (int column = firstColumn; column < lastColumn; ++column)
             {
-                const int x = column * tile;
-                const int top = roadY - 96 - shoulders[column % 16];
-                const int bottom = roadY + 96 + shoulders[(column + 7) % 16];
-                const auto p = camera.WorldToScreen(float(x), float(top));
-                const int right = int(camera.WorldToScreen(float((std::min)(x + tile, int(m_stageConfig.WorldWidth))), 0).x);
-                const int lower = int(camera.WorldToScreen(0, float(bottom)).y);
-                // 土が荒野へ薄く混ざる3段階の低コントラストな路肩。中央は静かな踏み固めた土。
-                DrawBox(int(p.x), int(p.y)-24, right, lower+24, GetColor(32, 33, 36), TRUE);
-                DrawBox(int(p.x), int(p.y)-8, right, lower+8, GetColor(37, 36, 37), TRUE);
-                DrawBox(int(p.x), int(p.y)+8, right, lower-8, GetColor(43, 40, 39), TRUE);
-                // 轍を線で連続させず、所々に幅のある擦れ跡を残す。
-                if (column % 7 < 3)
-                {
-                    const auto wear = camera.WorldToScreen(float(x), float(roadY - 32 + (column % 3) * 16));
-                    DrawBox(int(wear.x), int(wear.y), right, int(wear.y)+8, GetColor(45, 42, 40), TRUE);
-                }
-                // 道の外だけに疎らな風化石を置く。毎タイルの草や装飾は描かない。
-                if (column % 13 == 4)
-                {
-                    const auto stone = camera.WorldToScreen(float(x), float(roadY - 192 - (column % 3) * tile));
-                    DrawBox(int(stone.x), int(stone.y), int(stone.x)+16, int(stone.y)+5, GetColor(40, 41, 43), TRUE);
-                    DrawBox(int(stone.x)+4, int(stone.y)-3, int(stone.x)+12, int(stone.y), GetColor(43, 43, 44), TRUE);
-                }
+                const int x = column * tileSize, y = row * tileSize;
+                // カメラ端数の丸めを共通化し、隣り合う32pxタイルの隙間・重なりを防ぐ。
+                const int screenX = x - int(offset.x), screenY = y - int(offset.y);
+                const int width = (std::min)(tileSize, int(m_stageConfig.WorldWidth) - x);
+                const int height = (std::min)(tileSize, int(m_stageConfig.WorldHeight) - y);
+                DrawRectGraph(screenX, screenY, 0, 0, width, height,
+                    handles[TileIndex(column, row, roadRow)], FALSE);
             }
+            SetDrawMode(previousMode);
             return;
         }
         for (int x = startX; x <= endX; x += spacing)
