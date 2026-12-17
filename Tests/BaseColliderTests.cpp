@@ -2485,6 +2485,15 @@ void VerifyFinalBoss()
     auto& files = gameSystem::AppCtx::FileSystem();
     auto source = files.jsonIO.Load("ProjectName/resources/data/BossConfig.json");
     const auto shipped = combat::EnemyConfig::BossFromJson(source);
+    using enemyIdle::Direction;
+    require(enemyIdle::BossFacing({-1, 0}, Direction::E) == Direction::W &&
+        enemyIdle::BossFacing({1, 0}, Direction::W) == Direction::E &&
+        enemyIdle::BossFacing({-0.05f, 1}, Direction::E) == Direction::E &&
+        enemyIdle::BossFacing({0, 0}, Direction::W) == Direction::W, "Boss horizontal turn and vertical dead zone");
+    // 描画デバイスを使わず、出荷定義を実Animatorに渡す。
+    for (const auto& [id, clip] : enemyIdle::bossMoves)
+        gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(
+            enemyIdle::MotionDefinition(clip, enemyIdle::bossSize));
     require(shipped.Health == 600 && shipped.Radius == 48 && shipped.Speed == 100, "Shared boss provisional settings");
     auto world = stage::StageConfig::FromJson(files.jsonIO.Load("ProjectName/resources/data/Phase1Config.json"));
     world.alphaCombat = false; // 描画・入力デバイスなしで衝突と実攻撃を検証する。
@@ -2513,12 +2522,16 @@ void VerifyFinalBoss()
         objects.AddInitializedObject(normal);
         std::weak_ptr<object::Enemy> releasedBoss;
         {
-            object::BossEncounter encounter(config, {world.WorldWidth,world.WorldHeight});
+            const bool cargo = fps == 60;
+            const auto& clip = enemyIdle::bossMoves.at(cargo ? "cargo" : "pilgrim");
+            object::BossEncounter encounter(config, {world.WorldWidth,world.WorldHeight}, &clip);
             require(!encounter.Started() && !encounter.Defeated(), "Unspawned boss is not a victory");
             encounter.Start(objects, *base, tracking, camera.VisibleRect());
             require(encounter.Started() && !encounter.Failed() && encounter.Health() == 600, "Safe boss spawn succeeds");
             auto boss = std::dynamic_pointer_cast<object::Enemy>(objects.GetObjForTag(object::ENEMY).back());
             releasedBoss = boss;
+            require(boss->MotionKey() == (cargo ? "FallenBeast_Move_W" : "PilgrimGiant_Move_W") &&
+                boss->MotionFrame() == 0, "Quest selects a fresh boss Move");
             // 統合後のボス経路も通常敵と同じ円環APIを使う。安全性は以下でボスの実寸で検証する。
             const auto ring = spawnPosition::Candidates(stationaryCenter, 480);
             require(std::any_of(ring.begin(), ring.end(), [&](const auto& point) {
@@ -2535,6 +2548,10 @@ void VerifyFinalBoss()
             require(objects.GetObjForTag(object::ENEMY).size() == 2 && normal->CanBeAttacked(),
                 "Repeated boss start is single-shot and keeps existing enemies");
 
+            // 0.2秒の実追跡で巨人4コマ、聖獣5コマ。境界の丸めを避けて少し進める。
+            dt = 1.0f / fps;
+            for (int step = 0; step < fps / 5 + 1; ++step) objects.Update();
+            require(boss->MotionFrame() == (cargo ? 5 : 4), "Boss Move follows its own loop period");
             // 拠点の移動は止まってもCollider/HPは有効なまま。15秒以内に追跡して接触する。
             dt = 1.0f / fps;
             for (int frame = 0; frame < fps * 15 && base->Health() == 1000; ++frame) objects.Update();
@@ -2544,6 +2561,7 @@ void VerifyFinalBoss()
             require(base->Health() == 986, "Boss contact uses configured half-second interval");
             dt = 0;
             for (int frame = 0; frame < 10; ++frame) objects.Update();
+            require(boss->MotionFrame() == 0, "Stationary boss holds first pose");
             require(base->Health() == 986, "Paused boss battle does not accrue contact attacks");
 
             // 通常自動攻撃に成長・ルート・一時アイテムを重ね、ボスも同じ対象選択を使う。

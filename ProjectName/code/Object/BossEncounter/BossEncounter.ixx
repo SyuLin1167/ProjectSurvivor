@@ -1,5 +1,6 @@
 ﻿export module Object.BossEncounter;
 import Object.Enemy;
+import Asset.EnemyIdle;
 import Object.EnemyConfig;
 import Object.ObjectManager;
 import Object.MovingBase;
@@ -20,8 +21,9 @@ export namespace object
         /// <summary>区間専用の出現前状態を作る。敵オブジェクトの生成は終端到達後に行う。</summary>
         /// <param name="config">読込境界で検証済みの共通ボス設定。</param>
         /// <param name="worldSize">検証済みマップの幅・高さ（u）。</param>
-        BossEncounter(combat::EnemyConfig config, math::Vector2f worldSize)
-            : m_config(config), m_worldSize(worldSize) {}
+        /// <param name="move">静的な依頼別素材定義。画像不要の比較モードでは省略する。</param>
+        BossEncounter(combat::EnemyConfig config, math::Vector2f worldSize, const enemyIdle::MotionClip* move = nullptr)
+            : m_config(config), m_worldSize(worldSize), m_move(move) {}
 
         /// <summary>停止した拠点の近くに、安全な画面外候補を探して1体だけ登録する。再呼出しは何もしない。</summary>
         /// <param name="objects">更新・Collider処理を完了した、このPlayの所有者。</param>
@@ -65,6 +67,7 @@ export namespace object
             }
             // 通常プールに入れない1体を既存ObjectManagerへ登録。撃破後もHP0の事実を所有参照で保持する。
             auto enemy = std::make_shared<Enemy>(*best, m_config);
+            if (m_move) enemy->SetBossMove(*m_move, center - *best);
             objects.AddInitializedObject(enemy);
             m_enemy = std::move(enemy);
             m_phase = Phase::Fighting;
@@ -91,6 +94,7 @@ export namespace object
         Phase m_phase = Phase::Approach;
         combat::EnemyConfig m_config;
         math::Vector2f m_worldSize;
+        const enemyIdle::MotionClip* m_move; // アプリ寿命の定義を非所有で参照する。
         // PlayのメンバーなのでSceneBaseのObjectManagerより先に解放され、Collider所有者を越えて残らない。
         std::shared_ptr<Enemy> m_enemy;
     };

@@ -7,6 +7,15 @@ import AppContext;
 
 namespace enemyIdle
 {
+    void LoadBoss(const MotionClip& clip)
+    {
+        auto& assets = gameSystem::AppCtx::AssetMgr();
+        auto* animations = assets.Fetch<asset::Animation>();
+        if (animations->GetAnim(clip.key).first) return;
+        assets.LoadAsync<asset::Animation>(clip.key, "enemies/boss/" + std::string(clip.key) + ".png", bossSize, bossSize);
+        animations->CreateAnim(MotionDefinition(clip, bossSize));
+    }
+
     void Load()
     {
         auto& assets = gameSystem::AppCtx::AssetMgr();

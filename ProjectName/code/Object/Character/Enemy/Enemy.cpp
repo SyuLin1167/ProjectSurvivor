@@ -105,10 +105,35 @@ namespace object
         ColMgr().GetCollider(id)->SetVelocity(m_velocity);
     }
 
+    void Enemy::SetBossMove(const enemyIdle::MotionClip& clip, Vector2f towardBase)
+    {
+        m_motionKey = clip.key;
+        m_facing = enemyIdle::BossFacing(towardBase, enemyIdle::Direction::W);
+        m_animator.emplace(this);
+        m_animator->AddAnim(m_motionKey);
+        m_animator->SetFlipX(m_motionKey, m_facing == enemyIdle::Direction::E);
+        m_animator->PlayAnim(m_motionKey);
+    }
+
     void Enemy::LateUpdate()
     {
         const auto position = ColMgr().GetCollider(id)->GetColliderDef()->localPos;
-        if (m_config.look != combat::EnemyConfig::Look::Classic && m_config.look != combat::EnemyConfig::Look::Boss)
+        if (m_config.look == combat::EnemyConfig::Look::Boss && m_animator)
+        {
+            const auto delta = position - m_pos;
+            m_facing = enemyIdle::BossFacing(delta, m_facing);
+            // 原本が左向きなので右だけ反転する。キーを切り替えず歩調を維持する。
+            m_animator->SetFlipX(m_motionKey, m_facing == enemyIdle::Direction::E);
+            if (std::abs(delta.x) > 0.0001f || std::abs(delta.y) > 0.0001f)
+                m_animator->Update(m_deltaTime);
+            else
+            {
+                // 専用Idleがないため、接触停止中も先頭コマを表示したまま時計を進めない。
+                m_animator->StopAnim(m_motionKey);
+                m_animator->PlayAnim(m_motionKey);
+            }
+        }
+        else if (m_config.look != combat::EnemyConfig::Look::Classic && m_config.look != combat::EnemyConfig::Look::Boss)
         {
             // 押し戻し後の実移動に合わせる。進めない接触中は前回の向きを保持する。
             m_facing = enemyIdle::Quantize(position - m_pos, m_facing, enemyIdle::GetDefinition(m_config.look).eightDirections);
@@ -175,7 +200,13 @@ namespace object
         {
             if (m_config.look == combat::EnemyConfig::Look::Boss)
             {
-                // 通常敵より大きな赤い円と内側の標識。全体をVisualBounds内へ収める。
+                if (m_animator)
+                {
+                    // 原本中心(48,48)を衝突円の中心に固定。比較設定の半径にも表示だけを合わせる。
+                    m_animator->DrawAt(sp, 2.0f * m_config.Radius / enemyIdle::bossSize);
+                    return;
+                }
+                // 画像を読み込まないclassic比較では従来の円を使う。
                 const int x = int(sp.x), y = int(sp.y), radius = int(m_config.Radius);
                 DrawCircle(x, y, radius, GetColor(165, 35, 45), TRUE);
                 DrawCircle(x, y, radius - 4, GetColor(255, 180, 55), FALSE);

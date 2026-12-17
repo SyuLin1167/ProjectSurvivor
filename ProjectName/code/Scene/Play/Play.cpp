@@ -85,8 +85,15 @@ namespace scene
         if (m_expedition.IsFinalSection())
         {
             auto& files = AppCtx::FileSystem();
+            // 依頼の解決は区間開始時だけ。通常敵や追跡AIは依頼IDを参照しない。
+            const enemyIdle::MotionClip* move = nullptr;
+            if (world.alphaCombat)
+            {
+                move = &enemyIdle::bossMoves.at(m_expedition.quest.id);
+                enemyIdle::LoadBoss(*move);
+            }
             m_boss.emplace(combat::EnemyConfig::BossFromJson(files.jsonIO.Load(files.GetDataDir() / "BossConfig")),
-                math::Vector2f{world.WorldWidth, world.WorldHeight});
+                math::Vector2f{world.WorldWidth, world.WorldHeight}, move);
         }
         m_player = new object::Player(world, LoadConfig<combat::PlayerAttackConfig>("PlayerAttackConfig"));
         m_objManager->AddObject(m_player);
