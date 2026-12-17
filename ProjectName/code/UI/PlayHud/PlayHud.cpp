@@ -92,7 +92,32 @@ namespace ui
         const int panelBottom = static_cast<int>(panel.Bottom());
         DrawBox(static_cast<int>(panel.Left()), static_cast<int>(panel.Top()),
             static_cast<int>(panel.Right()), panelBottom, GetColor(15, 20, 25), true);
-        DrawStageStatus(values.health, values.maxHealth, values.progress, 24, 24);
+        // HP減少時だけ短く枠を強調。回復・初回描画では開始しない。
+        const int now = GetNowCount();
+        if (values.health < m_previousHealth) m_damageAt = now;
+        m_previousHealth = values.health;
+        const bool hurt = m_damageAt > 0 && now >= m_damageAt && now - m_damageAt < 240;
+
+        // 端でバーを切らず、車体上に空きがない場合は方向案内と同じパネルに戻す。
+        int x = std::clamp(int(baseScreenRect.Center().x) - 36, 4, int(screen.x) - 76);
+        int y = int(baseScreenRect.Top()) - 10;
+        int width = 72;
+        if (marker.offscreen || y < 4 || (x <= panel.Right() && y <= panelBottom)
+            || (x + width >= int(screen.x) - 612 && y <= 116) || y >= int(screen.y) - 70)
+        {
+            DrawLabel(std::format("CARAVAN HP: {:.0f} / {:.0f}", values.health, values.maxHealth), 24, 24);
+            x = 24;
+            y = 49;
+            width = 240;
+        }
+        const float ratio = values.health / values.maxHealth;
+        auto color = GetColor(94, 215, 151);
+        if (ratio <= 0.25f) color = GetColor(246, 85, 78);
+        else if (ratio <= 0.5f) color = GetColor(255, 189, 72);
+        DrawBox(x - 2, y - 2, x + width + 2, y + 7, hurt ? 0xfff3d1 : 0x10141c, TRUE);
+        DrawBox(x, y, x + width, y + 5, 0x493943, TRUE);
+        if (ratio > 0) DrawBox(x, y, x + int(std::ceil(width * ratio)), y + 5, color, TRUE);
+        DrawLabel(std::format("PROGRESS: {}%", ProgressPercent(values.progress)), 24, 72);
         // 距離の表示丸めでも到達を早めない。残距離は到達まで最低1uと表示する。
         DrawLabel(std::format("TRAVEL: {}u / {}u | REMAIN: {}u",
             static_cast<int>(std::floor(values.distance)), static_cast<int>(std::round(values.distance + values.remaining)),

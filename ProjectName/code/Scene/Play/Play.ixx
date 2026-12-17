@@ -85,5 +85,6 @@ export namespace scene
         std::optional<object::CombatDrops> m_drops;
         object::ExperienceDrops m_experience; // 試行専用。敵やColliderの寿命から独立。
         bool m_showNearestEnemy;
+        bool m_useCaravanArt; // HUDも車体と同じ描画範囲を使う。
     };
 }
