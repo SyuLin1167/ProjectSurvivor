@@ -177,8 +177,9 @@ export namespace enemyIdle
     }
     /// <summary>方向別の枚数と周期から既存Animationの再生定義を作る。</summary>
     /// <param name="clip">原本の方向別定義。</param>
+    /// <param name="frameSize">正方形の1コマの辺長（px）。</param>
     /// <returns>0始まり・終了番号排他的のループ定義。</returns>
-    inline asset::AnimationDef MotionDefinition(const MotionClip& clip)
+    inline asset::AnimationDef MotionDefinition(const MotionClip& clip, int frameSize = motionFrameSize)
     {
         asset::AnimationDef definition{};
         definition.name = clip.key;
@@ -191,13 +192,35 @@ export namespace enemyIdle
         if (!definition.frameSequence.empty())
             definition.endFrame = static_cast<float>(definition.frameSequence.size());
         definition.animationSpeed = definition.endFrame / clip.loopSeconds;
-        definition.size = {motionFrameSize, motionFrameSize};
+        definition.size = {float(frameSize), float(frameSize)};
         return definition;
     }
     /// <summary>48px原本をIdleと同じ表示領域へ換算する。中心と足元アンカーも一致する。</summary>
     /// <param name="idleScale">32px Idleに対する設定倍率。</param>
     /// <returns>移動モーション原本へ適用する倍率。既定1.5なら1倍。</returns>
     inline float MotionScale(float idleScale) { return idleScale * 32.0f / motionFrameSize; }
+    // 依頼IDから表示だけを決める。能力・接触判定は共通のBossConfigを使う。
+    inline const std::map<std::string, MotionClip> bossMoves{
+        {"pilgrim", {Direction::W, "PilgrimGiant_Move_W", 10, 0.50f}},
+        {"cargo", {Direction::W, "FallenBeast_Move_W", 10, 0.40f}}
+    };
+    inline constexpr int bossSize = 96; // 原本1コマの辺長（px）。
+
+    /// <summary>第5区間に必要な左向きシートだけを既存Animationへ登録する。</summary>
+    /// <param name="clip">依頼に対応する採用済みMove。</param>
+    void LoadBoss(const MotionClip& clip);
+
+    /// <summary>縦移動に近いときは微小な横ずれによる左右の点滅を防ぐ。</summary>
+    /// <param name="delta">衝突解決後の変位（u）。</param>
+    /// <param name="previous">直前の左右方向。</param>
+    /// <returns>原本のWまたは反転したE。</returns>
+    inline Direction BossFacing(math::Vector2f delta, Direction previous)
+    {
+        if (std::abs(delta.x) <= std::abs(delta.y) * 0.1f + 0.0001f) return previous;
+        if (delta.x > 0) return Direction::E;
+        return Direction::W;
+    }
+
     /// @brief Play生成時に必要な原本だけを非同期読込する。所有・失敗報告は既存基盤に委ねる。
     void Load();
     /// @brief 32px原本を中心基準でPoint描画する。描画モードは呼び出し前へ戻す。

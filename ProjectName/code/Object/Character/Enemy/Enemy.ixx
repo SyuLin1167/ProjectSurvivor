@@ -33,6 +33,11 @@ export namespace object
         /// </summary>
         ~Enemy();
 
+        /// <summary>出現時にボスのMoveと初期方向を設定する。以後は実変位で更新する。</summary>
+        /// <param name="clip">左向きの登録済みシート。</param>
+        /// <param name="towardBase">出現位置から拠点へのベクトル。</param>
+        void SetBossMove(const enemyIdle::MotionClip& clip, math::Vector2f towardBase);
+
         /// <summary>
         /// 初期化処理
         /// </summary>
@@ -82,17 +87,17 @@ export namespace object
         /// <returns>ワールド単位の円半径。</returns>
         float Radius() const { return m_config.Radius; }
         /// @brief 停止時にも保持する表示方向を取得する。
-        /// @return 現在のIdle方向。
+        /// @return 現在の表示方向。ボスは左右のみ。
         enemyIdle::Direction Facing() const { return m_facing; }
-        /// @brief 描画する走行番号を取得する。
-        /// @return 定義内の0始まり番号。停止・他種は-1。
+        /// @brief 描画するモーションのコマ番号を取得する。
+        /// @return 定義内の0始まり番号。ボス停止時は0、静止画像の場合は-1。
         int MotionFrame() const
         {
             if (m_motionKey.empty()) return -1; // 初期状態・停止・移動素材のない敵種は走行しない。
             return m_animator->FrameIndex(m_motionKey);
         }
         /// @brief 現在の原本キーを返す。反転方向は同じ原本を共有する。
-        /// @return 走行停止中は空文字。
+        /// @return 静止画像のときは空文字。ボスは停止時も同じキーを使う。
         const std::string& MotionKey() const { return m_motionKey; }
     private:
         // 衝突後更新と画面外カリングに合わせて直接所有する。ComponentManagerへ二重登録しない。
