@@ -4,6 +4,7 @@
 module Scene.Play;
 
 import MyLib.KeyStatus;
+import MyLib.Shape.Rect;
 import Scene.Title;
 import Scene.Result;
 import Scene.LevelUp;
@@ -80,7 +81,7 @@ namespace scene
 
     Play::Play(const stage::StageConfig& world, expedition::ExpeditionState state)
         : m_expedition(std::move(state)), m_stage(world.BaseCenter.x, world.TrialEndX, m_expedition.IsFinalSection()), m_spawner(CreateSpawner(world, m_expedition)),
-          m_showNearestEnemy(world.showNearestEnemy)
+          m_showNearestEnemy(world.showNearestEnemy), m_useCaravanArt(world.alphaCombat)
     {
         if (m_expedition.IsFinalSection())
         {
@@ -243,7 +244,10 @@ namespace scene
         // 描画時の中心座標だけを保持し、撃破・再試行をまたいで敵参照を残さない。
         hud.showNearestEnemy = m_showNearestEnemy;
         if (m_showNearestEnemy) hud.toEnemy = ui::NearestEnemyOffset(*m_objManager, m_base->Center());
-        m_hud.SetValues(hud, {Camera::Instance().WorldToScreen(m_base->Center() - m_base->Size().Half()), m_base->Size()});
+        const auto topLeft = Camera::Instance().WorldToScreen(m_base->Center() - m_base->Size().Half());
+        shape::Rect bounds{topLeft, m_base->Size()};
+        if (m_useCaravanArt) bounds = arcaneCaravan::VisualBounds(topLeft, m_base->Size());
+        m_hud.SetValues(hud, bounds);
         if (m_drops) m_drops->DrawField();
         m_experience.DrawField();
         m_hud.Draw();

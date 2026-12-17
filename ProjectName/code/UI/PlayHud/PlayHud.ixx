@@ -95,6 +95,8 @@ export namespace ui
         /// <summary>背景、数値、方向、操作案内を順に描く。</summary>
         void Draw() override;
     private:
+        int m_damageAt = 0;
+        float m_previousHealth = -1;
         HudValues m_values{};
         shape::Rect m_baseScreenRect{};
     };
