@@ -16,7 +16,11 @@ export namespace object
         /// <param name="config">検証済みのステージ設定。</param>
         /// @param initialHealth 検証済みの開始HP。
         /// <param name="maxHealth">検証済みの修理上限。</param>
-        explicit MovingBase(const stage::StageConfig& config, float initialHealth = 100, float maxHealth = 100);
+        /// <param name="finalSection">最終区間または従来の単区間試験では帰還時に直接防御を付与する。</param>
+        /// <param name="materials">遠征から引き継いだ納品済み素材数。</param>
+        /// <param name="shields">この区間に限り有効な購入済み防御回数。</param>
+        explicit MovingBase(const stage::StageConfig& config, float initialHealth = 100, float maxHealth = 100,
+            bool finalSection = true, int materials = 0, int shields = 0);
         /// <summary>所有するコライダーを解放する。</summary>
         ~MovingBase();
         /// <summary>承認された中心座標から拠点矩形とコライダーを初期化する。</summary>
@@ -51,6 +55,9 @@ export namespace object
         /// <summary>防衛の効果を検証するため残HPを返す。</summary>
         /// <returns>現在のHP。</returns>
         float Health() const { return m_health; }
+        /// <summary>区間終了時に納品済みの残高だけを遠征へ戻す。</summary>
+        /// <returns>使用可能な素材数。</returns>
+        int Materials() const { return m_materials; }
         /// @brief 修理と表示が共有する上限を返す。
         /// @return 依頼補正込みの最大HP。
         float MaxHealth() const { return m_maxHealth; }
@@ -79,7 +86,9 @@ export namespace object
         shape::Rect m_explorationSite{{0, 0}, {32, 32}};
         bool m_collected{};
         bool m_delivered{};
-        int m_shields{};
+        bool m_finalSection;
+        int m_materials;
+        int m_shields;
         component::CombatEffect m_hurtEffect;
         const float m_maxHealth; // この試行の修理上限。
         float m_health;

@@ -15,8 +15,9 @@ import <cmath>;
 
 namespace object
 {
-    MovingBase::MovingBase(const stage::StageConfig& config, float initialHealth, float maxHealth)
-        : m_maxHealth(maxHealth), m_health(initialHealth), m_config(config)
+    MovingBase::MovingBase(const stage::StageConfig& config, float initialHealth, float maxHealth,
+        bool finalSection, int materials, int shields)
+        : m_finalSection(finalSection), m_materials(materials), m_shields(shields), m_maxHealth(maxHealth), m_health(initialHealth), m_config(config)
     {
         // 旧設定も基準Aで開始する。表示と回収判定がずれないよう同じ矩形を使う。
         const float centerY = config.useExplorationDistance520 ? 2568.0f : 2448.0f;
@@ -45,7 +46,9 @@ namespace object
             if (m_collected && !m_delivered)
             {
                 m_delivered = true;
-                m_shields = 2;
+                // 最終区間では購入分を消さず、従来の帰還報酬を一度だけ加算する。
+                if (m_finalSection) m_shields += 2;
+                else ++m_materials;
             }
         };
         ColMgr().AddEvent(m_id, col2d::MakeKey(col2d::RECT, ObjectTag::PLAYER), arrival);
@@ -114,18 +117,12 @@ namespace object
     void MovingBase::DrawExploration(const shape::Rect& hudPanel) const
     {
         const auto color = GetColor(80, 245, 210);
-        if (m_delivered)
-        {
-            DrawFormatString(18, 170, color, "BASE SHIELD: %d / 2", m_shields);
-            return;
-        }
-        if (m_collected)
-        {
-            DrawString(18, 170, "Collected! Touch BASE to activate shield.", color);
-            return;
-        }
-        // 画面外の地点は画面端に同じ記号を置く。
-        DrawString(18, 170, "Optional: visit X and return to BASE to block 2 hits.", color);
+        const char* status = m_finalSection ? "FINAL: X > BASE (+2 blocks)" : "X > BASE (+1 material)";
+        if (m_collected) status = m_finalSection ? "Return for +2 blocks" : "Carrying: return to BASE";
+        if (m_delivered) status = m_finalSection ? "Final shield received" : "Delivered";
+        DrawFormatString(24, 170, color, "MAT %d  |  SHIELD %d  |  %s", m_materials, m_shields, status);
+        if (m_collected) return;
+
         const auto screen = gameSystem::Window::GetWindowData()->SIZE;
         const auto point = gameSystem::Camera::Instance().WorldToScreen(m_explorationSite.Center());
         const int x = std::clamp(static_cast<int>(point.x), 20, static_cast<int>(screen.x) - 20);

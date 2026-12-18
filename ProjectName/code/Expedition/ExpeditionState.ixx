@@ -10,9 +10,16 @@ import <string>;
 
 export namespace expedition
 {
+    // 遠征内の試作値。最終区間の帰還報酬は従来の2回を別に扱う。
+    inline constexpr int shieldCost = 1;
+    inline constexpr int shieldHits = 2;
+    static_assert(shieldCost > 0 && shieldHits > 0);
+
     /// <summary>遠征中だけ存続する値。シーンやゲームオブジェクトへの参照を持たない。</summary>
     struct ExpeditionState
     {
+        int materials{}; // 納品済みのみ。未納品分は区間内にとどめる。
+        int startingShields{}; // 出発確定で予約し、区間開始時に消費する。
         quest::QuestConfig quest; // 出発時の依頼定義。区間間でHP効果を再適用しない。
         progression::ProgressionState growth; // Lv・XP・保留・4強化の唯一の所有先。
         float health, maxHealth; // 区間境界のHP。Play中の実値はMovingBaseが管理する。
@@ -39,14 +46,19 @@ export namespace expedition
 
         /// <summary>接続先を選択して進入報酬を一度適用する。不正な選択では状態を変更しない。</summary>
         /// <param name="target">現在ノードの接続先ID。</param>
-        void Advance(const std::string& target)
+        /// <param name="buyShield">出発時に素材を消費し、次区間の防御を予約する。</param>
+        void Advance(const std::string& target, bool buyShield = false)
         {
             const auto& links = CurrentNode().next;
             // 開始境界で接続と生存を保証する。終端からの再選択・二重報酬も拒否する。
             if (health <= 0 || std::find(links.begin(), links.end(), target) == links.end())
                 throw std::logic_error("Expedition: selected node is not an available connection");
             const auto& next = DefaultMap().Find(target);
+            if (buyShield && materials < shieldCost)
+                throw std::logic_error("Insufficient materials");
             m_currentNode = next.id;
+            startingShields = buyShield ? shieldHits : 0;
+            if (buyShield) materials -= shieldCost;
             health = (std::min)(maxHealth, health + next.route.entryHeal);
         }
 
