@@ -32,6 +32,14 @@ namespace scene
             y += 100;
         }
 
+        // ルートを選び直しても決済前の選択だけ保持する。
+        ui::ButtonDef buy("Buy shield", shape::Rect{{x + 480, 740}, {180, 50}}, GetColor(95, 196, 174));
+        buy.onReleased = [this] { m_buy = m_state.materials >= expedition::shieldCost; };
+        static_cast<ui::Button*>(m_ui.GetElement(m_ui.Create<ui::Button>(&buy)))->SetEnabled(m_state.materials >= expedition::shieldCost);
+        ui::ButtonDef save("Save materials", shape::Rect{{x + 680, 740}, {190, 50}}, GetColor(150,180,220));
+        save.onReleased = [this] { m_buy = false; };
+        m_ui.Create<ui::Button>(&save);
+
         // 選択と出発を別の操作にし、選択クリックの解除で即時ロードしない。
         ui::ButtonDef next("選択ルートへ出発", shape::Rect{{x, 740}, {240, 50}}, GetColor(150,180,220));
         next.onReleased = [this] { m_continue = true; };
@@ -57,7 +65,7 @@ namespace scene
         // 未選択・連打ではロードしない。報酬は仮選択でなく、確定したコピーだけへ適用する。
         if (m_leaving || !m_selected) return std::monostate{};
         auto next = m_state;
-        next.Advance(*m_selected);
+        next.Advance(*m_selected, m_buy);
         m_leaving = true;
 
         // LoadingSceneの背景用Relayは完了区間の値を保ち、新Playへは次ノードの値を渡す。
@@ -93,6 +101,14 @@ namespace scene
                 expedition::DefaultMap().Find(*m_selected).name.c_str());
         else
             DrawString(x, 680, "ルートを選択してください", GetColor(230,230,230));
+        DrawFormatString(x, 815, GetColor(100, 230, 210),
+            "Materials: %d    Shield cost: %d    Blocks %d hits next section only",
+            m_state.materials, expedition::shieldCost, expedition::shieldHits);
+        const char* choice = "Save materials";
+        if (m_state.materials < expedition::shieldCost) choice = "Save (insufficient materials)";
+        if (m_buy) choice = "Buy shield";
+        DrawFormatString(x, 850, GetColor(255, 212, 120), "On departure: %s    Remaining: %d",
+            choice, m_state.materials - (m_buy ? expedition::shieldCost : 0));
         m_ui.Draw();
     }
 }
