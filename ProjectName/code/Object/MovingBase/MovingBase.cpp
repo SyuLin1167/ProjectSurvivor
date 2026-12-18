@@ -117,10 +117,10 @@ namespace object
     void MovingBase::DrawExploration(const shape::Rect& hudPanel) const
     {
         const auto color = GetColor(80, 245, 210);
-        const char* status = m_finalSection ? "FINAL: X > BASE (+2 blocks)" : "X > BASE (+1 material)";
-        if (m_collected) status = m_finalSection ? "Return for +2 blocks" : "Carrying: return to BASE";
-        if (m_delivered) status = m_finalSection ? "Final shield received" : "Delivered";
-        DrawFormatString(24, 170, color, "MAT %d  |  SHIELD %d  |  %s", m_materials, m_shields, status);
+        const char* status = m_finalSection ? "最終 Xから帰還で防御+2回" : "Xで回収・帰還で素材+1";
+        if (m_collected) status = m_finalSection ? "帰還で防御+2回" : "運搬中・キャラバンへ戻る";
+        if (m_delivered) status = m_finalSection ? "防御を追加しました" : "納品済み";
+        DrawFormatString(24, 170, color, "素材 %d  |  防御 %d回  |  %s", m_materials, m_shields, status);
         if (m_collected) return;
 
         const auto screen = gameSystem::Window::GetWindowData()->SIZE;
