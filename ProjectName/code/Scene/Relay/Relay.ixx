@@ -37,7 +37,7 @@ export namespace scene
         ui::UIManager m_ui;
         std::optional<std::string> m_selected; // UI上の仮選択。出発確定まで遠征値へ反映しない。
         ui::Button* m_depart; // m_ui所有。構築時に必ず生成し、シーンより長生きしない。
-        bool m_buy = false; // 初期選択は温存。出発時だけ決済する。
+        expedition::Purchase m_choice = expedition::Purchase::Save; // 初期選択は温存。出発時だけ決済する。
         bool m_continue = false, m_title = false, m_leaving = false;
     };
 }

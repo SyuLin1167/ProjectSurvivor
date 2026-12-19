@@ -13,11 +13,30 @@ export namespace expedition
     // 遠征内の試作値。最終区間の帰還報酬は従来の2回を別に扱う。
     inline constexpr int shieldCost = 1;
     inline constexpr int shieldHits = 2;
+    inline constexpr int armorCost = 2;
+    inline constexpr int armorBonus = 20;
+    inline constexpr int armorLimit = 2;
+    static_assert(armorCost > 0 && armorBonus > 0 && armorLimit > 0);
+    enum class Purchase { Save, Shield, Armor };
+
+    struct Offer
+    {
+        Purchase type;
+        const char* name;
+        int cost;
+    };
+    inline constexpr Offer offers[] = {
+        { Purchase::Shield, "一時シールド", shieldCost },
+        { Purchase::Armor, "装甲補強", armorCost },
+        { Purchase::Save, "素材温存", 0 }
+    };
+
     static_assert(shieldCost > 0 && shieldHits > 0);
 
     /// <summary>遠征中だけ存続する値。シーンやゲームオブジェクトへの参照を持たない。</summary>
     struct ExpeditionState
     {
+        int armorLevel{};
         int materials{}; // 納品済みのみ。未納品分は区間内にとどめる。
         int startingShields{}; // 出発確定で予約し、区間開始時に消費する。
         quest::QuestConfig quest; // 出発時の依頼定義。区間間でHP効果を再適用しない。
@@ -44,21 +63,40 @@ export namespace expedition
         /// <returns>終端ノードならtrue。</returns>
         bool IsFinalSection() const { return CurrentNode().next.empty(); }
 
+        const Offer& Lookup(Purchase type) const
+        {
+            for (const auto& offer : offers)
+                if (offer.type == type) return offer;
+            throw std::logic_error("Unknown purchase");
+        }
+
+        const char* Unavailable(Purchase type) const
+        {
+            if (type == Purchase::Armor && armorLevel >= armorLimit) return "最大Lv";
+            if (materials < Lookup(type).cost) return "素材不足";
+            return nullptr;
+        }
+
         /// <summary>接続先を選択して進入報酬を一度適用する。不正な選択では状態を変更しない。</summary>
         /// <param name="target">現在ノードの接続先ID。</param>
-        /// <param name="buyShield">出発時に素材を消費し、次区間の防御を予約する。</param>
-        void Advance(const std::string& target, bool buyShield = false)
+        /// <param name="choice">出発時に確定する強化または温存。</param>
+        void Advance(const std::string& target, Purchase choice = Purchase::Save)
         {
             const auto& links = CurrentNode().next;
             // 開始境界で接続と生存を保証する。終端からの再選択・二重報酬も拒否する。
             if (health <= 0 || std::find(links.begin(), links.end(), target) == links.end())
                 throw std::logic_error("Expedition: selected node is not an available connection");
             const auto& next = DefaultMap().Find(target);
-            if (buyShield && materials < shieldCost)
-                throw std::logic_error("Insufficient materials");
+            if (Unavailable(choice)) throw std::logic_error("Unavailable purchase");
             m_currentNode = next.id;
-            startingShields = buyShield ? shieldHits : 0;
-            if (buyShield) materials -= shieldCost;
+            materials -= Lookup(choice).cost;
+            startingShields = choice == Purchase::Shield ? shieldHits : 0;
+            if (choice == Purchase::Armor)
+            {
+                ++armorLevel;
+                maxHealth += armorBonus;
+            }
+            // 装甲自体は回復しない。進入回復は新しい上限を使う。
             health = (std::min)(maxHealth, health + next.route.entryHeal);
         }
 

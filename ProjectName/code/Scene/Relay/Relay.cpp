@@ -33,19 +33,22 @@ namespace scene
         }
 
         // ルートを選び直しても決済前の選択だけ保持する。
-        ui::ButtonDef buy("Buy shield", shape::Rect{{x + 480, 740}, {180, 50}}, GetColor(95, 196, 174));
-        buy.onReleased = [this] { m_buy = m_state.materials >= expedition::shieldCost; };
-        static_cast<ui::Button*>(m_ui.GetElement(m_ui.Create<ui::Button>(&buy)))->SetEnabled(m_state.materials >= expedition::shieldCost);
-        ui::ButtonDef save("Save materials", shape::Rect{{x + 680, 740}, {190, 50}}, GetColor(150,180,220));
-        save.onReleased = [this] { m_buy = false; };
-        m_ui.Create<ui::Button>(&save);
+        float column = x;
+        for (const auto& offer : expedition::offers)
+        {
+            ui::ButtonDef button(offer.name, shape::Rect{{column, 715}, {280, 48}}, GetColor(95, 196, 174));
+            button.onReleased = [this, type = offer.type] { m_choice = type; };
+            auto* item = static_cast<ui::Button*>(m_ui.GetElement(m_ui.Create<ui::Button>(&button)));
+            item->SetEnabled(!m_state.Unavailable(offer.type));
+            column += 310;
+        }
 
         // 選択と出発を別の操作にし、選択クリックの解除で即時ロードしない。
-        ui::ButtonDef next("選択ルートへ出発", shape::Rect{{x, 740}, {240, 50}}, GetColor(150,180,220));
+        ui::ButtonDef next("選択ルートへ出発", shape::Rect{{x, 935}, {240, 50}}, GetColor(150,180,220));
         next.onReleased = [this] { m_continue = true; };
         m_depart = static_cast<ui::Button*>(m_ui.GetElement(m_ui.Create<ui::Button>(&next)));
         m_depart->SetEnabled(false);
-        ui::ButtonDef title("Title", shape::Rect{{x + 270, 740}, {120, 50}}, GetColor(150,180,220));
+        ui::ButtonDef title("Title", shape::Rect{{x + 270, 935}, {120, 50}}, GetColor(150,180,220));
         title.onReleased = [this] { m_title = true; };
         m_ui.Create<ui::Button>(&title);
     }
@@ -65,7 +68,7 @@ namespace scene
         // 未選択・連打ではロードしない。報酬は仮選択でなく、確定したコピーだけへ適用する。
         if (m_leaving || !m_selected) return std::monostate{};
         auto next = m_state;
-        next.Advance(*m_selected, m_buy);
+        next.Advance(*m_selected, m_choice);
         m_leaving = true;
 
         // LoadingSceneの背景用Relayは完了区間の値を保ち、新Playへは次ノードの値を渡す。
@@ -95,20 +98,32 @@ namespace scene
         DrawFormatString(x, 410, GetColor(230,230,230), "HP %.0f / %.0f    Lv.%d",
             m_state.health, m_state.maxHealth, m_state.growth.Level());
 
-        // 効果は次区間だけ有効。選択中も残HPを書き換えず、出発確定との違いを表示する。
+        // 選択中も残HPを書き換えず、出発確定との違いを表示する。
         if (m_selected)
-            DrawFormatString(x, 680, GetColor(230,230,230), "選択: %s / 効果は次区間から有効",
+            DrawFormatString(x, 660, GetColor(230,230,230), "選択: %s / 効果は次区間から有効",
                 expedition::DefaultMap().Find(*m_selected).name.c_str());
         else
-            DrawString(x, 680, "ルートを選択してください", GetColor(230,230,230));
-        DrawFormatString(x, 815, GetColor(100, 230, 210),
-            "Materials: %d    Shield cost: %d    Blocks %d hits next section only",
-            m_state.materials, expedition::shieldCost, expedition::shieldHits);
-        const char* choice = "Save materials";
-        if (m_state.materials < expedition::shieldCost) choice = "Save (insufficient materials)";
-        if (m_buy) choice = "Buy shield";
-        DrawFormatString(x, 850, GetColor(255, 212, 120), "On departure: %s    Remaining: %d",
-            choice, m_state.materials - (m_buy ? expedition::shieldCost : 0));
+            DrawString(x, 660, "ルートを選択してください", GetColor(230,230,230));
+        const auto color = GetColor(210, 230, 245);
+        int column = x;
+        for (const auto& offer : expedition::offers)
+        {
+            const auto reason = m_state.Unavailable(offer.type);
+            if (offer.type == expedition::Purchase::Shield)
+                DrawFormatString(column, 775, color, "次区間のみ %d回防御", expedition::shieldHits);
+            else if (offer.type == expedition::Purchase::Armor)
+                DrawFormatString(column, 775, color, "Lv.%d/%d  最大HP +%d/段階",
+                    m_state.armorLevel, expedition::armorLimit, expedition::armorBonus);
+            else
+                DrawString(column, 775, "購入せず持ち越す", color);
+            DrawFormatString(column, 808, reason ? GetColor(255, 160, 140) : color,
+                "素材 %d個  %s", offer.cost, reason ? reason : "選択可");
+            column += 310;
+        }
+        const auto& selected = m_state.Lookup(m_choice);
+        DrawFormatString(x, 855, GetColor(255, 212, 120), "所持素材 %d個    出発時に確定  %s    残り %d個",
+            m_state.materials, selected.name, m_state.materials - selected.cost);
+        DrawString(x, 890, "装甲補強は遠征終了まで有効。現在HPは回復しません。", color);
         m_ui.Draw();
     }
 }
