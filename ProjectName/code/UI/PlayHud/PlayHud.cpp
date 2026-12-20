@@ -126,12 +126,12 @@ namespace ui
         DrawLabel(std::format("BASE: {} | {:.1f}u | {} | {}",
             DirectionText(values.toBase), values.baseDistance, values.isNear ? "NEAR" : "FAR",
             marker.offscreen ? "OFFSCREEN" : "ONSCREEN"), 64, 132, GetColor(255, 190, 80));
-        DrawLabel("WASD / arrows: move | Auto attack | R: Title", 24, 198);
+        DrawLabel("WASD / arrows: move | Auto attack | R: Title", 24, 226);
         if (values.showNearestEnemy)
         {
             const auto& delta = values.toEnemy;
             DrawLabel(delta ? std::format("最寄り敵：{} | {:.1f}u（拠点基準）", DirectionText(*delta), delta->Length())
-                            : "最寄り敵：なし", 24, 226);
+                            : "最寄り敵：なし", 24, 254);
         }
         if (marker.offscreen)
         {

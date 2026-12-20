@@ -16,7 +16,7 @@ export namespace ui
     /// <returns>文字を保護する背景板の範囲（px）。</returns>
     inline shape::Rect PlayHudPanel(bool showEnemy)
     {
-        return {{12, 12}, {578, showEnemy ? 240.0f : 212.0f}};
+        return {{12, 12}, {578, showEnemy ? 268.0f : 240.0f}};
     }
     /// <summary>そのフレームの実状態から作るHUD値。ゲームオブジェクトを所有しない。</summary>
     struct HudValues

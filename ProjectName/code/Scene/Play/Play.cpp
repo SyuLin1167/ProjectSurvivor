@@ -100,7 +100,7 @@ namespace scene
         m_objManager->AddObject(m_player);
         m_objManager->AddObject(new object::Map(world));
         m_base = new object::MovingBase(world, m_expedition.health, m_expedition.maxHealth,
-            m_expedition.IsFinalSection(), m_expedition.materials, m_expedition.startingShields);
+            m_expedition.IsFinalSection(), m_expedition.materials, m_expedition.startingShields, m_expedition.magicLevel);
         m_expedition.startingShields = 0;
         m_objManager->AddObject(m_base);
         if (world.alphaCombat)
