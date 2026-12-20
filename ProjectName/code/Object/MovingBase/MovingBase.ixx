@@ -1,5 +1,6 @@
 ﻿export module Object.MovingBase;
 import Object.GameObject;
+import Expedition.MagicShield;
 import Component.CombatEffect;
 import Component.Animator;
 import Asset.ArcaneCaravan;
@@ -20,7 +21,7 @@ export namespace object
         /// <param name="materials">遠征から引き継いだ納品済み素材数。</param>
         /// <param name="shields">この区間に限り有効な購入済み防御回数。</param>
         explicit MovingBase(const stage::StageConfig& config, float initialHealth = 100, float maxHealth = 100,
-            bool finalSection = true, int materials = 0, int shields = 0);
+            bool finalSection = true, int materials = 0, int shields = 0, int magicLevel = 0);
         /// <summary>所有するコライダーを解放する。</summary>
         ~MovingBase();
         /// <summary>承認された中心座標から拠点矩形とコライダーを初期化する。</summary>
@@ -89,6 +90,7 @@ export namespace object
         bool m_finalSection;
         int m_materials;
         int m_shields;
+        expedition::MagicShield m_magic;
         component::CombatEffect m_hurtEffect;
         const float m_maxHealth; // この試行の修理上限。
         float m_health;

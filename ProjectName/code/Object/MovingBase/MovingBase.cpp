@@ -16,8 +16,8 @@ import <cmath>;
 namespace object
 {
     MovingBase::MovingBase(const stage::StageConfig& config, float initialHealth, float maxHealth,
-        bool finalSection, int materials, int shields)
-        : m_finalSection(finalSection), m_materials(materials), m_shields(shields), m_maxHealth(maxHealth), m_health(initialHealth), m_config(config)
+        bool finalSection, int materials, int shields, int magicLevel)
+        : m_finalSection(finalSection), m_materials(materials), m_shields(shields), m_magic(magicLevel), m_maxHealth(maxHealth), m_health(initialHealth), m_config(config)
     {
         // 旧設定も基準Aで開始する。表示と回収判定がずれないよう同じ矩形を使う。
         const float centerY = config.useExplorationDistance520 ? 2568.0f : 2448.0f;
@@ -57,6 +57,7 @@ namespace object
 
     void MovingBase::Update()
     {
+        m_magic.Update(m_deltaTime);
         m_hurtEffect.Update(m_deltaTime);
         m_velocity = movement::BaseDisplacement(Center().x,
             m_config.TrialEndX, m_config.BaseSpeed, m_deltaTime);
@@ -69,11 +70,13 @@ namespace object
         const auto* collider = ColMgrPtr() ? ColMgr().GetCollider(m_id) : nullptr;
         if ((m_state & MainState::DEAD) || !collider || !collider->GetColliderDef()->isActive ||
             m_health <= 0 || !std::isfinite(damage) || damage <= 0) return false;
+        if (m_magic.Block()) return true;
         if (m_shields > 0)
         {
             --m_shields;
             return true;
         }
+        m_magic.OnHullDamage();
         m_health = (std::max)(0.0f, m_health - damage);
         if (m_config.alphaCombat) m_hurtEffect.Hurt();
         return true;
@@ -117,10 +120,18 @@ namespace object
     void MovingBase::DrawExploration(const shape::Rect& hudPanel) const
     {
         const auto color = GetColor(80, 245, 210);
-        const char* status = m_finalSection ? "最終 Xから帰還で防御+2回" : "Xで回収・帰還で素材+1";
-        if (m_collected) status = m_finalSection ? "帰還で防御+2回" : "運搬中・キャラバンへ戻る";
-        if (m_delivered) status = m_finalSection ? "防御を追加しました" : "納品済み";
-        DrawFormatString(24, 170, color, "素材 %d  |  防御 %d回  |  %s", m_materials, m_shields, status);
+        const char* status = m_finalSection ? "最終 Xから帰還で一時+2回" : "Xで回収・帰還で素材+1";
+        if (m_collected) status = m_finalSection ? "帰還で一時+2回" : "運搬中・キャラバンへ戻る";
+        if (m_delivered) status = m_finalSection ? "一時シールドを追加" : "納品済み";
+        DrawFormatString(24, 170, color, "素材 %d  |  %s", m_materials, status);
+        DrawFormatString(24, 198, color, "一時 %d回", m_shields);
+        if (m_magic.Waiting())
+            DrawFormatString(150, 198, GetColor(255, 210, 110), "魔導 Lv.%d  再付与まで %d秒",
+                m_magic.Level(), static_cast<int>(std::ceil(m_magic.Remaining())));
+        else if (m_magic.Hits())
+            DrawFormatString(150, 198, color, "魔導 Lv.%d  展開中 %d回", m_magic.Level(), m_magic.Hits());
+        else
+            DrawString(150, 198, m_magic.Level() ? "魔導  消費済み" : "魔導  未取得", color);
         if (m_collected) return;
 
         const auto screen = gameSystem::Window::GetWindowData()->SIZE;

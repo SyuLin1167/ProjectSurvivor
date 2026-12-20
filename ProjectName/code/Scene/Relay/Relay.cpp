@@ -2,6 +2,7 @@
 #include <DxLib.h>
 module Scene.Relay;
 import Scene.Play;
+import Expedition.MagicShield;
 import Scene.Title;
 import Quest.QuestText;
 import UI.Button;
@@ -33,7 +34,7 @@ namespace scene
         }
 
         // ルートを選び直しても決済前の選択だけ保持する。
-        float column = x;
+        float column = x - 150;
         for (const auto& offer : expedition::offers)
         {
             ui::ButtonDef button(offer.name, shape::Rect{{column, 715}, {280, 48}}, GetColor(95, 196, 174));
@@ -105,7 +106,7 @@ namespace scene
         else
             DrawString(x, 660, "ルートを選択してください", GetColor(230,230,230));
         const auto color = GetColor(210, 230, 245);
-        int column = x;
+        int column = x - 150;
         for (const auto& offer : expedition::offers)
         {
             const auto reason = m_state.Unavailable(offer.type);
@@ -114,6 +115,16 @@ namespace scene
             else if (offer.type == expedition::Purchase::Armor)
                 DrawFormatString(column, 775, color, "Lv.%d/%d  最大HP +%d/段階",
                     m_state.armorLevel, expedition::armorLimit, expedition::armorBonus);
+            else if (offer.type == expedition::Purchase::Magic)
+            {
+                using Magic = expedition::MagicShield;
+                if (!m_state.magicLevel)
+                    DrawFormatString(column, 775, color, "Lv.0 → 各区間開始時%d回", Magic::startHits);
+                else if (m_state.magicLevel < Magic::limit)
+                    DrawFormatString(column, 775, color, "Lv.%d → 無傷%d秒で再付与", m_state.magicLevel, Magic::seconds);
+                else
+                    DrawFormatString(column, 775, color, "Lv.%d  自動再付与あり", m_state.magicLevel);
+            }
             else
                 DrawString(column, 775, "購入せず持ち越す", color);
             DrawFormatString(column, 808, reason ? GetColor(255, 160, 140) : color,
@@ -123,7 +134,7 @@ namespace scene
         const auto& selected = m_state.Lookup(m_choice);
         DrawFormatString(x, 855, GetColor(255, 212, 120), "所持素材 %d個    出発時に確定  %s    残り %d個",
             m_state.materials, selected.name, m_state.materials - selected.cost);
-        DrawString(x, 890, "装甲補強は遠征終了まで有効。現在HPは回復しません。", color);
+        DrawString(x, 890, "装甲・魔導は遠征終了まで有効。装甲は回復なし。魔導を先に消費。", color);
         m_ui.Draw();
     }
 }
