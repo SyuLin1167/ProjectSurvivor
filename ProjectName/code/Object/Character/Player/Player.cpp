@@ -106,37 +106,15 @@ namespace object
         FrameRate::Countdown(m_boostSeconds, m_deltaTime);
         m_hitEffect.Update(m_deltaTime);
         if (!FrameRate::Countdown(m_attackRemaining, m_deltaTime, true) || !m_referenceObjects) return;
-        std::shared_ptr<Enemy> target;
-        float nearest = m_attack.Range;
-        // 1回の取得結果だけを使用する。永続的なshared_ptrで敵の破棄を妨げない。
-        for (const auto& object : m_referenceObjects(ObjectTag::ENEMY))
-        {
-            const auto enemy = std::dynamic_pointer_cast<Enemy>(object);
-            if (!enemy || !enemy->CanBeAttacked()) continue;
-            const float distance = Center().Distance(enemy->Center());
-            if (distance <= m_attack.Range && (!target || distance < nearest ||
-                (distance == nearest && enemy->TargetId() < target->TargetId())))
-            {
-                target = enemy;
-                nearest = distance;
-            }
-        }
-        // 命中直前にも有効性と射程を確認。対象なしで攻撃時間を借金として蓄積しない。
-        if (!target || !target->CanBeAttacked() || Center().Distance(target->Center()) > m_attack.Range ||
-            !target->TakeDamage(AttackDamage()))
-        {
-            m_attackRemaining = 0;
-            return;
-        }
+        const auto target = AttackNearest(m_referenceObjects(ObjectTag::ENEMY), Center(),
+            m_attack.Range, AttackDamage(), m_attack.Interval, m_attackRemaining);
+        if (!target) return;
         // 経験値は戦闘モード共通。特殊ドロップの有無はPlay側で決める。
         if (target->Health() <= 0)
             m_killPosition = target->Center();
         m_lastHit = target;
         m_lastHitCenter = target->Center();
         m_hitEffect.Hit(m_stageConfig.alphaCombat, target->Health() <= 0);
-        // 通常の端数は保持し、大きな遅延の攻撃回数は捨てる。連射ループは設けない。
-        m_attackRemaining = m_attack.Interval +
-            (m_attackRemaining > -m_attack.Interval ? m_attackRemaining : 0.0);
     }
 
     void Player::Update()

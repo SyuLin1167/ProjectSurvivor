@@ -34,7 +34,7 @@ namespace scene
         }
 
         // ルートを選び直しても決済前の選択だけ保持する。
-        float column = x - 150;
+        float column = x - 315;
         for (const auto& offer : expedition::offers)
         {
             ui::ButtonDef button(offer.name, shape::Rect{{column, 715}, {280, 48}}, GetColor(95, 196, 174));
@@ -106,7 +106,7 @@ namespace scene
         else
             DrawString(x, 660, "ルートを選択してください", GetColor(230,230,230));
         const auto color = GetColor(210, 230, 245);
-        int column = x - 150;
+        int column = x - 315;
         for (const auto& offer : expedition::offers)
         {
             const auto reason = m_state.Unavailable(offer.type);
@@ -125,6 +125,8 @@ namespace scene
                 else
                     DrawFormatString(column, 775, color, "Lv.%d  自動再付与あり", m_state.magicLevel);
             }
+            else if (offer.type == expedition::Purchase::Interceptor)
+                DrawString(column, 775, m_state.interceptor ? "Lv.1  自動迎撃中" : "Lv.0 → 最寄りの敵1体を攻撃", color);
             else
                 DrawString(column, 775, "購入せず持ち越す", color);
             DrawFormatString(column, 808, reason ? GetColor(255, 160, 140) : color,
@@ -134,7 +136,7 @@ namespace scene
         const auto& selected = m_state.Lookup(m_choice);
         DrawFormatString(x, 855, GetColor(255, 212, 120), "所持素材 %d個    出発時に確定  %s    残り %d個",
             m_state.materials, selected.name, m_state.materials - selected.cost);
-        DrawString(x, 890, "装甲・魔導は遠征終了まで有効。装甲は回復なし。魔導を先に消費。", color);
+        DrawString(x, 890, "装甲・魔導シールド・迎撃は遠征終了まで有効。装甲は回復なし。魔導シールドを先に消費。", color);
         m_ui.Draw();
     }
 }

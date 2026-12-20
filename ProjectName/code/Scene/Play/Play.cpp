@@ -15,6 +15,7 @@ import UI.PlayHud;
 import Object.ObjectManager;
 import Object.Player;
 import Object.Enemy;
+import ObjectTag;
 import Object.EnemyConfig;
 import Object.PlayerAttackConfig;
 import Scene.StageConfig;
@@ -96,7 +97,9 @@ namespace scene
             m_boss.emplace(combat::EnemyConfig::BossFromJson(files.jsonIO.Load(files.GetDataDir() / "BossConfig")),
                 math::Vector2f{world.WorldWidth, world.WorldHeight}, move);
         }
-        m_player = new object::Player(world, LoadConfig<combat::PlayerAttackConfig>("PlayerAttackConfig"));
+        const auto initial = LoadConfig<combat::PlayerAttackConfig>("PlayerAttackConfig");
+        m_player = new object::Player(world, initial);
+        m_interceptor = {initial.Range * 0.6f, initial.Damage * 0.5f, initial.Interval * 1.5f};
         m_objManager->AddObject(m_player);
         m_objManager->AddObject(new object::Map(world));
         m_base = new object::MovingBase(world, m_expedition.health, m_expedition.maxHealth,
@@ -157,6 +160,36 @@ namespace scene
         m_growthDirty = false;
     }
 
+    std::optional<math::Vector2f> Play::UpdateInterceptor()
+    {
+        if (!m_expedition.interceptor || m_base->Health() <= 0) return {};
+        const auto dt = FrameRate::GetDeltaTime();
+        FrameRate::Countdown(m_beamTime, dt);
+        if (!FrameRate::Countdown(m_interceptRemaining, dt, true)) return {};
+        const auto target = object::AttackNearest(m_objManager->GetObjForTag(object::ENEMY),
+            m_base->Center(), m_interceptor.Range, m_interceptor.Damage, m_interceptor.Interval, m_interceptRemaining);
+        if (!target) return {};
+        m_beamTime = 0.14f;
+        m_impact = target->Center();
+        if (target->Health() <= 0) return m_impact;
+        return {};
+    }
+
+    void Play::DrawInterceptor() const
+    {
+        if (m_beamTime <= 0) return;
+        const auto start = Camera::Instance().WorldToScreen(m_base->Center());
+        const auto end = Camera::Instance().WorldToScreen(m_impact);
+        const int x = int(end.x), y = int(end.y);
+        const int radius = 5 + int((0.14f - m_beamTime) * 90);
+        const auto cyan = GetColor(48, 234, 255);
+        DrawLine(int(start.x), int(start.y), x, y, GetColor(10, 65, 110), 5);
+        DrawLine(int(start.x), int(start.y), x, y, cyan, 2);
+        DrawCircle(x, y, radius, cyan, FALSE, 2);
+        DrawLine(x - 5, y, x + 5, y, 0xffffff, 2);
+        DrawLine(x, y - 5, x, y + 5, 0xffffff, 2);
+    }
+
     SceneCmd Play::Update()
     {
         // 結果確定後に再度Updateが呼ばれても、攻撃・移動・遷移を繰り返さない。
@@ -178,7 +211,8 @@ namespace scene
         {
             ApplyGrowth();
         }
-        // オブジェクト更新
+        // プレイヤー更新前に迎撃。撃破位置だけを保持し、敵への参照を残さない。
+        const auto intercepted = UpdateInterceptor();
         m_objManager->Update();
 
         // Stepの接触被害とLateUpdateがすべて反映された後に判定する。
@@ -206,11 +240,12 @@ namespace scene
         }
         m_experience.Update(FrameRate::GetDeltaTime(), m_player->Center());
         // 撃破通知を一度だけ消費し、経験値と従来の特殊アイテムへ振り分ける。
-        if (const auto position = m_player->TakeKillPosition())
-        {
-            m_experience.Add(*position);
-            if (m_drops) m_drops->Roll(*position);
-        }
+        const auto reward = [this](math::Vector2f position) {
+            m_experience.Add(position);
+            if (m_drops) m_drops->Roll(position);
+        };
+        if (intercepted) reward(*intercepted);
+        if (const auto position = m_player->TakeKillPosition()) reward(*position);
         m_expedition.growth.AddExperience(m_experience.TakeExperience());
         SceneCmd next;
         if (m_expedition.growth.Pending() > 0)
@@ -240,6 +275,7 @@ namespace scene
     void Play::Draw()
     {
         m_objManager->Draw();
+        DrawInterceptor();
         // 初回描画も含め、そのPlayの実値を読む。共有・静的なHUD状態を残さない。
         const auto result = m_stage.ResultValue();
         auto hud = ui::MakeHudValues(m_base->Health(), result.progress,
