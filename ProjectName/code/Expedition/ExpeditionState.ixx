@@ -19,7 +19,11 @@ export namespace expedition
     inline constexpr int armorLimit = 2;
     static_assert(armorCost > 0 && armorBonus > 0 && armorLimit > 0);
     inline constexpr int interceptorCost = 2;
-    enum class Purchase { Save, Shield, Armor, Magic, Interceptor };
+    inline constexpr int driveCost = 2;
+    inline constexpr int driveBonusPercent = 15;
+    inline constexpr int driveLimit = 1;
+    static_assert(driveCost > 0 && driveBonusPercent > 0 && driveLimit > 0);
+    enum class Purchase { Save, Shield, Armor, Magic, Interceptor, Drive };
 
     struct Offer
     {
@@ -32,6 +36,7 @@ export namespace expedition
         { Purchase::Armor, "装甲補強", armorCost },
         { Purchase::Magic, "魔導シールド", MagicShield::cost },
         { Purchase::Interceptor, "魔導迎撃装置", interceptorCost },
+        { Purchase::Drive, "魔導駆動強化", driveCost },
         { Purchase::Save, "素材温存", 0 }
     };
 
@@ -43,6 +48,8 @@ export namespace expedition
         int armorLevel{};
         int magicLevel{};
         bool interceptor{};
+        int driveLevel{};
+        float DriveMultiplier() const { return 1.0f + driveLevel * driveBonusPercent / 100.0f; }
         int materials{}; // 納品済みのみ。未納品分は区間内にとどめる。
         int startingShields{}; // 出発確定で予約し、区間開始時に消費する。
         quest::QuestConfig quest; // 出発時の依頼定義。区間間でHP効果を再適用しない。
@@ -81,6 +88,7 @@ export namespace expedition
             if (type == Purchase::Armor && armorLevel >= armorLimit) return "最大Lv";
             if (type == Purchase::Magic && magicLevel >= MagicShield::limit) return "最大Lv";
             if (type == Purchase::Interceptor && interceptor) return "最大Lv";
+            if (type == Purchase::Drive && driveLevel >= driveLimit) return "最大Lv";
             if (materials < Lookup(type).cost) return "素材不足";
             return nullptr;
         }
@@ -99,6 +107,7 @@ export namespace expedition
             m_currentNode = next.id;
             materials -= Lookup(choice).cost;
             startingShields = choice == Purchase::Shield ? shieldHits : 0;
+            if (choice == Purchase::Drive) ++driveLevel;
             if (choice == Purchase::Interceptor) interceptor = true;
             if (choice == Purchase::Magic) ++magicLevel;
             if (choice == Purchase::Armor)
