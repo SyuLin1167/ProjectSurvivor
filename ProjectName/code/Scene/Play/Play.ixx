@@ -8,6 +8,7 @@ import Asset.Graph;
 import Scene.StageState;
 import Object.MovingBase;
 import Object.Player;
+import Object.PlayerAttackConfig;
 import Object.CombatDrops;
 import Object.ExperienceDrops;
 import Progression.ProgressionState;
@@ -80,6 +81,13 @@ export namespace scene
         object::EnemySpawner m_spawner;
         std::optional<object::BossEncounter> m_boss; // 最終区間だけ存在。遠征値や保存へ持ち越さない。
         // Playerと拠点はPlayの終了までObjectManagerに登録され、途中除去されない。
+        // 初期設定から区間ごとに生成。経路倍率、成長、ブーストは適用しない。
+        combat::PlayerAttackConfig m_interceptor{};
+        double m_interceptRemaining{};
+        float m_beamTime{};
+        math::Vector2f m_impact{};
+        std::optional<math::Vector2f> UpdateInterceptor();
+        void DrawInterceptor() const;
         object::Player* m_player;
         object::MovingBase* m_base;
         std::optional<object::CombatDrops> m_drops;

@@ -118,4 +118,8 @@ export namespace object
         col2d::ColliderID id;   // コライダーID
         float m_health;        // 体力
     };
+
+    // ワールド座標で最寄りの有効な敵を1体だけ攻撃。命中時のみ対象を返す。
+    std::shared_ptr<Enemy> AttackNearest(const std::vector<std::shared_ptr<GameObject>>& candidates,
+        math::Vector2f origin, float range, float damage, float interval, double& remaining);
 }

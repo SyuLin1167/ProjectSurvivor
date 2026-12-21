@@ -13,6 +13,34 @@ using namespace math;
 
 namespace object
 {
+    std::shared_ptr<Enemy> AttackNearest(const std::vector<std::shared_ptr<GameObject>>& candidates,
+        Vector2f origin, float range, float damage, float interval, double& remaining)
+    {
+        std::shared_ptr<Enemy> target;
+        float nearest = range;
+        for (const auto& item : candidates)
+        {
+            const auto enemy = std::dynamic_pointer_cast<Enemy>(item);
+            if (!enemy || !enemy->CanBeAttacked()) continue;
+            const float distance = origin.Distance(enemy->Center());
+            if (distance <= range && (!target || distance < nearest ||
+                (distance == nearest && enemy->TargetId() < target->TargetId())))
+            {
+                target = enemy;
+                nearest = distance;
+            }
+        }
+        // TakeDamageで生存を再確認し、撃破時は次の攻撃より先に対象外にする。
+        if (!target || !target->TakeDamage(damage))
+        {
+            remaining = 0;
+            return {};
+        }
+        // 端数を保持するが、遅延分をまとめて発射しない。
+        remaining = interval + (remaining > -interval ? remaining : 0.0);
+        return target;
+    }
+
     Enemy::Enemy(Vector2f center, const combat::EnemyConfig& config) : m_config(config), id{}
     {
         m_pos = center;
