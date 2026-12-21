@@ -16,8 +16,8 @@ import <cmath>;
 namespace object
 {
     MovingBase::MovingBase(const stage::StageConfig& config, float initialHealth, float maxHealth,
-        bool finalSection, int materials, int shields, int magicLevel)
-        : m_finalSection(finalSection), m_materials(materials), m_shields(shields), m_magic(magicLevel), m_maxHealth(maxHealth), m_health(initialHealth), m_config(config)
+        bool finalSection, int materials, int shields, int magicLevel, float driveMultiplier)
+        : m_finalSection(finalSection), m_materials(materials), m_shields(shields), m_magic(magicLevel), m_driveMultiplier(driveMultiplier), m_maxHealth(maxHealth), m_health(initialHealth), m_config(config)
     {
         // 旧設定も基準Aで開始する。表示と回収判定がずれないよう同じ矩形を使う。
         const float centerY = config.useExplorationDistance520 ? 2568.0f : 2448.0f;
@@ -60,7 +60,7 @@ namespace object
         m_magic.Update(m_deltaTime);
         m_hurtEffect.Update(m_deltaTime);
         m_velocity = movement::BaseDisplacement(Center().x,
-            m_config.TrialEndX, m_config.BaseSpeed, m_deltaTime);
+            m_config.TrialEndX, Speed(), m_deltaTime);
         ColMgr().GetCollider(m_id)->SetVelocity(m_velocity);
         // 座標はここでは足さず、既存ColliderManager::Stepに一度だけ反映させる。
     }
@@ -101,7 +101,7 @@ namespace object
             if (m_pos.x > previousX && Center().x < m_config.TrialEndX)
             {
                 m_animator.PlayAnim(arcaneCaravan::moveKey);
-                m_animator.Update(m_deltaTime);
+                m_animator.Update(m_deltaTime * m_driveMultiplier);
             }
             else
             {

@@ -20,8 +20,9 @@ export namespace object
         /// <param name="finalSection">最終区間または従来の単区間試験では帰還時に直接防御を付与する。</param>
         /// <param name="materials">遠征から引き継いだ納品済み素材数。</param>
         /// <param name="shields">この区間に限り有効な購入済み防御回数。</param>
+        /// <param name="driveMultiplier">区間開始時の駆動倍率。基礎速度は変更しない。</param>
         explicit MovingBase(const stage::StageConfig& config, float initialHealth = 100, float maxHealth = 100,
-            bool finalSection = true, int materials = 0, int shields = 0, int magicLevel = 0);
+            bool finalSection = true, int materials = 0, int shields = 0, int magicLevel = 0, float driveMultiplier = 1.0f);
         /// <summary>所有するコライダーを解放する。</summary>
         ~MovingBase();
         /// <summary>承認された中心座標から拠点矩形とコライダーを初期化する。</summary>
@@ -67,7 +68,7 @@ export namespace object
         float StartX() const { return m_config.BaseCenter.x; }
         /// <summary>候補の接近時間を見積もるために前進速度を返す。</summary>
         /// <returns>基準設定の速度（u/s）。</returns>
-        float Speed() const { return m_config.BaseSpeed; }
+        float Speed() const { return m_config.BaseSpeed * m_driveMultiplier; }
         /// <summary>開始時に読み込んだ終端Xを返す。</summary>
         /// <returns>終端X（u）。</returns>
         float EndX() const { return m_config.TrialEndX; }
@@ -91,6 +92,7 @@ export namespace object
         int m_materials;
         int m_shields;
         expedition::MagicShield m_magic;
+        const float m_driveMultiplier;
         component::CombatEffect m_hurtEffect;
         const float m_maxHealth; // この試行の修理上限。
         float m_health;
