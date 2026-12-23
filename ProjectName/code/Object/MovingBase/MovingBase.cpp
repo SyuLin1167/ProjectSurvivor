@@ -18,13 +18,26 @@ namespace object
     MovingBase::MovingBase(const stage::StageConfig& config, float initialHealth, float maxHealth,
         bool finalSection, int materials, int shields, int magicLevel, float driveMultiplier, int section)
         : m_finalSection(finalSection),
-          m_siteMaterials(finalSection ? 0 : 1 + int(config.extraEarlyMaterials && (section == 1 || section == 2))),
           m_materials(materials), m_shields(shields), m_magic(magicLevel), m_driveMultiplier(driveMultiplier),
           m_maxHealth(maxHealth), m_health(initialHealth), m_config(config)
     {
-        // 旧設定も基準Aで開始する。表示と回収判定がずれないよう同じ矩形を使う。
-        const float centerY = config.useExplorationDistance520 ? 2568.0f : 2448.0f;
-        m_explorationSite = shape::Rect{{2368 - 16, centerY - 16}, {32, 32}};
+        const bool boosted = !finalSection && config.extraEarlyMaterials && (section == 1 || section == 2);
+        if (boosted && config.splitEarlySites)
+        {
+            m_siteCount = 2;
+            for (int i = 0; i < m_siteCount; ++i)
+            {
+                const auto& site = config.earlySites[i];
+                m_sites[i].area = shape::Rect{{site.x - 16, site.y - 16}, {32, 32}};
+                m_sites[i].materials = site.materials;
+            }
+        }
+        else
+        {
+            const float y = config.useExplorationDistance520 ? 2568.0f : 2448.0f;
+            m_sites[0].area = shape::Rect{{2368 - 16, y - 16}, {32, 32}};
+            m_sites[0].materials = finalSection ? 0 : (boosted ? 2 : 1);
+        }
     }
 
     MovingBase::~MovingBase()
@@ -46,12 +59,17 @@ namespace object
         // 押し戻し前の矩形接触に由来する通知だけで帰還を成立させる。
         col2d::ContactListener arrival;
         arrival.event = [this]() {
-            if (m_collected && !m_delivered)
+            if (m_finalSection && m_sites[0].collected && !m_defenseGranted)
             {
-                // 最終区間では購入分を消さず、従来の帰還報酬を一度だけ加算する。
-                if (m_finalSection) m_shields += 2;
-                else m_materials += Cargo();
-                m_delivered = true; // 加算後に運搬を終了。再接触では付与しない。
+                m_shields += 2;
+                m_defenseGranted = true;
+            }
+            // 帰還ごとに未納品分だけ移す。地点の回収フラグは区間終了まで保持する。
+            if (m_cargo > 0)
+            {
+                m_materials += m_cargo;
+                m_deposited += m_cargo;
+                m_cargo = 0;
             }
         };
         ColMgr().AddEvent(m_id, col2d::MakeKey(col2d::RECT, ObjectTag::PLAYER), arrival);
@@ -116,8 +134,14 @@ namespace object
 
     void MovingBase::CheckPickup(math::Vector2f center, math::Vector2f size)
     {
-        if (!m_collected && m_explorationSite.AABB(shape::Rect{center - size.Half(), size}))
-            m_collected = true;
+        const shape::Rect player{center - size.Half(), size};
+        for (int i = 0; i < m_siteCount; ++i)
+        {
+            auto& site = m_sites[i];
+            if (site.collected || !site.area.AABB(player)) continue;
+            site.collected = true;
+            m_cargo += site.materials;
+        }
     }
 
     void MovingBase::DrawExploration(const shape::Rect& hudPanel) const
@@ -126,16 +150,22 @@ namespace object
         if (m_finalSection)
         {
             const char* status = "最終 Xから帰還で一時+2回";
-            if (m_collected) status = "帰還で一時+2回";
-            if (m_delivered) status = "一時シールドを追加";
+            if (m_sites[0].collected) status = "帰還で一時+2回";
+            if (m_defenseGranted) status = "一時シールドを追加";
             DrawFormatString(24, 170, color, "素材 %d  |  %s", m_materials, status);
         }
-        else if (m_delivered)
-            DrawFormatString(24, 170, color, "素材 %d  |  %d個を納品済み", m_materials, m_siteMaterials);
-        else if (m_collected)
+        else if (m_siteCount == 2)
+        {
+            DrawFormatString(24, 170, color, "素材%d  近%s 遠%s  納品%d  運搬%d%s",
+                m_materials, m_sites[0].collected ? "済" : "X", m_sites[1].collected ? "済" : "X",
+                m_deposited, m_cargo, m_cargo ? "→帰還" : "");
+        }
+        else if (m_deposited)
+            DrawFormatString(24, 170, color, "素材 %d  |  %d個を納品済み", m_materials, m_deposited);
+        else if (m_cargo)
             DrawFormatString(24, 170, color, "素材 %d  |  %d個を運搬中・キャラバンへ戻る", m_materials, Cargo());
         else
-            DrawFormatString(24, 170, color, "素材 %d  |  Xで回収・帰還で素材+%d", m_materials, m_siteMaterials);
+            DrawFormatString(24, 170, color, "素材 %d  |  Xで回収・帰還で素材+%d", m_materials, m_sites[0].materials);
         DrawFormatString(24, 198, color, "一時 %d回", m_shields);
         if (m_magic.Waiting())
             DrawFormatString(150, 198, GetColor(255, 210, 110), "魔導 Lv.%d  再付与まで %d秒",
@@ -144,16 +174,26 @@ namespace object
             DrawFormatString(150, 198, color, "魔導 Lv.%d  展開中 %d回", m_magic.Level(), m_magic.Hits());
         else
             DrawString(150, 198, m_magic.Level() ? "魔導  消費済み" : "魔導  未取得", color);
-        if (m_collected) return;
 
         const auto screen = gameSystem::Window::GetWindowData()->SIZE;
-        const auto point = gameSystem::Camera::Instance().WorldToScreen(m_explorationSite.Center());
-        const int x = std::clamp(static_cast<int>(point.x), 20, static_cast<int>(screen.x) - 20);
-        // 地点の表示だけを背景板の下に避ける。ワールド上の回収判定は移動しない。
-        const int top = x - 16 <= hudPanel.Right() ? static_cast<int>(hudPanel.Bottom()) + 20 : 20;
-        const int y = std::clamp(static_cast<int>(point.y), top, static_cast<int>(screen.y) - 20);
-        DrawBox(x - 16, y - 16, x + 16, y + 16, color, false);
-        DrawString(x - 5, y - 8, "X", color);
+        int lastX = -100, lastY = -100;
+        for (int i = 0; i < m_siteCount; ++i)
+        {
+            const auto& site = m_sites[i];
+            if (site.collected) continue; // 回収済みはHUDに残し、案内は未回収だけ。
+            const auto point = gameSystem::Camera::Instance().WorldToScreen(site.area.Center());
+            const int x = std::clamp(static_cast<int>(point.x), 20, static_cast<int>(screen.x) - 20);
+            const int top = x - 16 <= hudPanel.Right() ? static_cast<int>(hudPanel.Bottom()) + 20 : 20;
+            int y = std::clamp(static_cast<int>(point.y), top, static_cast<int>(screen.y) - 20);
+            // 画面端に重なった案内だけをずらし、回収判定の座標は維持する。
+            if (std::abs(x - lastX) < 36 && std::abs(y - lastY) < 36)
+                y = lastY + 38 <= screen.y - 20 ? lastY + 38 : lastY - 38;
+            DrawBox(x - 16, y - 16, x + 16, y + 16, color, false);
+            if (m_siteCount == 1) DrawString(x - 5, y - 8, "X", color);
+            else DrawString(x - 12, y - 8, i == 0 ? "近X" : "遠X", color);
+            lastX = x;
+            lastY = y;
+        }
     }
 
     void MovingBase::Draw()

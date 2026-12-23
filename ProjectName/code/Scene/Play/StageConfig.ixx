@@ -29,6 +29,10 @@ export namespace stage
         // E4-01の比較条件。片方だけ従来値に戻せる。
         bool extraEarlyMaterials = true;
         bool relaxedOpening = true;
+        // E4-02。第1・2区間共通、近距離→遠距離の順。旧設定は従来の1地点。
+        struct Site { float x, y; int materials; };
+        bool splitEarlySites{};
+        Site earlySites[2]{};
 
         /// <summary>JSONを読み込み、寸法・初期位置・承認された速度範囲を検証する。不正時は例外を送出する。</summary>
         /// <param name="data">Phase1Config.jsonの設定オブジェクト。</param>
@@ -84,6 +88,30 @@ export namespace stage
             const float distance = c.TrialEndX - c.BaseCenter.x;
             if (distance < 4800 || distance > 7200)
                 throw std::runtime_error("Phase1Config: distance outside DEC-03 range");
+            c.splitEarlySites = file::jsonValue::ReadOr(data, "splitEarlySites", false);
+            if (c.splitEarlySites && c.extraEarlyMaterials)
+            {
+                const auto& sites = data.at("earlySites");
+                if (!sites.is_array() || sites.size() != 2)
+                    throw std::runtime_error("Phase1Config: expected near and far sites");
+                int total = 0;
+                for (int i = 0; i < 2; ++i)
+                {
+                    const auto& item = sites.at(i);
+                    auto& site = c.earlySites[i];
+                    site.x = file::jsonValue::Read<float>(item, "x");
+                    site.y = file::jsonValue::Read<float>(item, "y");
+                    const auto& count = item.at("materials");
+                    if (!count.is_number_integer() || count < 1 || count > 2 ||
+                        !(site.x >= 16 && site.x <= c.WorldWidth - 16 &&
+                          site.y >= 16 && site.y <= c.WorldHeight - 16))
+                        throw std::runtime_error("Phase1Config: invalid exploration site");
+                    site.materials = count.get<int>();
+                    total += site.materials;
+                }
+                if (total != 2)
+                    throw std::runtime_error("Phase1Config: early section requires two materials");
+            }
             return c;
         }
     };
