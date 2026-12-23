@@ -16,8 +16,11 @@ import <cmath>;
 namespace object
 {
     MovingBase::MovingBase(const stage::StageConfig& config, float initialHealth, float maxHealth,
-        bool finalSection, int materials, int shields, int magicLevel, float driveMultiplier)
-        : m_finalSection(finalSection), m_materials(materials), m_shields(shields), m_magic(magicLevel), m_driveMultiplier(driveMultiplier), m_maxHealth(maxHealth), m_health(initialHealth), m_config(config)
+        bool finalSection, int materials, int shields, int magicLevel, float driveMultiplier, int section)
+        : m_finalSection(finalSection),
+          m_siteMaterials(finalSection ? 0 : 1 + int(config.extraEarlyMaterials && (section == 1 || section == 2))),
+          m_materials(materials), m_shields(shields), m_magic(magicLevel), m_driveMultiplier(driveMultiplier),
+          m_maxHealth(maxHealth), m_health(initialHealth), m_config(config)
     {
         // 旧設定も基準Aで開始する。表示と回収判定がずれないよう同じ矩形を使う。
         const float centerY = config.useExplorationDistance520 ? 2568.0f : 2448.0f;
@@ -45,10 +48,10 @@ namespace object
         arrival.event = [this]() {
             if (m_collected && !m_delivered)
             {
-                m_delivered = true;
                 // 最終区間では購入分を消さず、従来の帰還報酬を一度だけ加算する。
                 if (m_finalSection) m_shields += 2;
-                else ++m_materials;
+                else m_materials += Cargo();
+                m_delivered = true; // 加算後に運搬を終了。再接触では付与しない。
             }
         };
         ColMgr().AddEvent(m_id, col2d::MakeKey(col2d::RECT, ObjectTag::PLAYER), arrival);
@@ -120,10 +123,19 @@ namespace object
     void MovingBase::DrawExploration(const shape::Rect& hudPanel) const
     {
         const auto color = GetColor(80, 245, 210);
-        const char* status = m_finalSection ? "最終 Xから帰還で一時+2回" : "Xで回収・帰還で素材+1";
-        if (m_collected) status = m_finalSection ? "帰還で一時+2回" : "運搬中・キャラバンへ戻る";
-        if (m_delivered) status = m_finalSection ? "一時シールドを追加" : "納品済み";
-        DrawFormatString(24, 170, color, "素材 %d  |  %s", m_materials, status);
+        if (m_finalSection)
+        {
+            const char* status = "最終 Xから帰還で一時+2回";
+            if (m_collected) status = "帰還で一時+2回";
+            if (m_delivered) status = "一時シールドを追加";
+            DrawFormatString(24, 170, color, "素材 %d  |  %s", m_materials, status);
+        }
+        else if (m_delivered)
+            DrawFormatString(24, 170, color, "素材 %d  |  %d個を納品済み", m_materials, m_siteMaterials);
+        else if (m_collected)
+            DrawFormatString(24, 170, color, "素材 %d  |  %d個を運搬中・キャラバンへ戻る", m_materials, Cargo());
+        else
+            DrawFormatString(24, 170, color, "素材 %d  |  Xで回収・帰還で素材+%d", m_materials, m_siteMaterials);
         DrawFormatString(24, 198, color, "一時 %d回", m_shields);
         if (m_magic.Waiting())
             DrawFormatString(150, 198, GetColor(255, 210, 110), "魔導 Lv.%d  再付与まで %d秒",

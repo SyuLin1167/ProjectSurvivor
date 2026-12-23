@@ -32,6 +32,7 @@ export namespace object
         uint32_t seed = 1901;
         bool stagedCount = false; // #19 v2のみ、期限20秒以降を最大2体にする。
         bool offscreen = false; // 画面外の段階生成。旧比較はfalse。
+        bool relaxedOpening = false; // 第1区間の画面外生成だけで有効。
         /// <summary>段階ごとの生存上限を返す。</summary>
         /// <param name="time">予約期限のゲーム秒。</param>
         /// <returns>画面外モードは6→8→設定上限、旧比較は固定上限。</returns>
@@ -92,12 +93,13 @@ export namespace object
         }
         /// <summary>予約期限が属する区間の間隔を返す。境界通過だけでは予約を変更しない。</summary>
         /// <param name="time">新規Play開始からのゲーム秒数。</param>
-        /// <returns>次回予約の秒数。画面外は20/45秒で2.5→2→1.5秒。旧候補は20/40秒で3/2.5秒。</returns>
+        /// <returns>次回予約の秒数。画面外は20/45秒で2.5（緩和時2.9）→2→1.5秒。旧候補は20/40秒で3/2.5秒。</returns>
         double IntervalAt(double time) const
         {
             if (offscreen)
             {
-                if (time < 20) return 2.5;
+                // 初回3秒は維持。20秒以降の予約には全区間共通の間隔を使う。
+                if (time < 20) return relaxedOpening ? 2.9 : 2.5;
                 if (time < 45) return 2.0;
                 return 1.5;
             }

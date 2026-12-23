@@ -14,5 +14,7 @@
   "trialEndX": 5568,
   "useExplorationDistance520": false,
   "showNearestEnemy": false,
+  "extraEarlyMaterials": true,
+  "relaxedOpening": true,
   "alphaCombat": true
 }

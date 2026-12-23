@@ -21,8 +21,9 @@ export namespace object
         /// <param name="materials">遠征から引き継いだ納品済み素材数。</param>
         /// <param name="shields">この区間に限り有効な購入済み防御回数。</param>
         /// <param name="driveMultiplier">区間開始時の駆動倍率。基礎速度は変更しない。</param>
+        /// <param name="section">1始まりの区間番号。旧単区間試験は0。</param>
         explicit MovingBase(const stage::StageConfig& config, float initialHealth = 100, float maxHealth = 100,
-            bool finalSection = true, int materials = 0, int shields = 0, int magicLevel = 0, float driveMultiplier = 1.0f);
+            bool finalSection = true, int materials = 0, int shields = 0, int magicLevel = 0, float driveMultiplier = 1.0f, int section = 0);
         /// <summary>所有するコライダーを解放する。</summary>
         ~MovingBase();
         /// <summary>承認された中心座標から拠点矩形とコライダーを初期化する。</summary>
@@ -60,6 +61,9 @@ export namespace object
         /// <summary>区間終了時に納品済みの残高だけを遠征へ戻す。</summary>
         /// <returns>使用可能な素材数。</returns>
         int Materials() const { return m_materials; }
+        /// <summary>単一地点の回収から初回帰還までの運搬量。残高とは分離する。</summary>
+        /// <returns>未納品素材の個数。</returns>
+        int Cargo() const { return m_collected && !m_delivered ? m_siteMaterials : 0; }
         /// @brief 修理と表示が共有する上限を返す。
         /// @return 依頼補正込みの最大HP。
         float MaxHealth() const { return m_maxHealth; }
@@ -89,6 +93,7 @@ export namespace object
         bool m_collected{};
         bool m_delivered{};
         bool m_finalSection;
+        const int m_siteMaterials; // 1地点・1回の固定量。最終区間は素材なし。
         int m_materials;
         int m_shields;
         expedition::MagicShield m_magic;

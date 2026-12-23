@@ -26,6 +26,10 @@ export namespace stage
         math::Vector2f BaseCenter{}; // 拠点の初期中心(u)
         float TrialEndX{};     // DEC-03試作の成功終端X(u)。既存JSONキーを維持
 
+        // E4-01の比較条件。片方だけ従来値に戻せる。
+        bool extraEarlyMaterials = true;
+        bool relaxedOpening = true;
+
         /// <summary>JSONを読み込み、寸法・初期位置・承認された速度範囲を検証する。不正時は例外を送出する。</summary>
         /// <param name="data">Phase1Config.jsonの設定オブジェクト。</param>
         /// <returns>承認範囲と寸法・位置を検証済みの試作設定。</returns>
@@ -35,6 +39,8 @@ export namespace stage
             c.showNearestEnemy = file::jsonValue::ReadOr(data, "showNearestEnemy", false);
             c.useExplorationDistance520 = file::jsonValue::ReadOr(data, "useExplorationDistance520", false);
             c.alphaCombat = file::jsonValue::ReadOr(data, "alphaCombat", false);
+            c.extraEarlyMaterials = file::jsonValue::ReadOr(data, "extraEarlyMaterials", c.extraEarlyMaterials);
+            c.relaxedOpening = file::jsonValue::ReadOr(data, "relaxedOpening", c.relaxedOpening);
             c.WorldWidth = file::jsonValue::Read<float>(data, "worldWidth");
             c.WorldHeight = file::jsonValue::Read<float>(data, "worldHeight");
             c.PlayerSize = file::jsonValue::Read<float>(data, "playerSize");
