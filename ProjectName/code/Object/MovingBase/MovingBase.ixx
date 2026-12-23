@@ -61,9 +61,9 @@ export namespace object
         /// <summary>区間終了時に納品済みの残高だけを遠征へ戻す。</summary>
         /// <returns>使用可能な素材数。</returns>
         int Materials() const { return m_materials; }
-        /// <summary>単一地点の回収から初回帰還までの運搬量。残高とは分離する。</summary>
+        /// <summary>複数地点から回収した未納品の合計。残高とは分離する。</summary>
         /// <returns>未納品素材の個数。</returns>
-        int Cargo() const { return m_collected && !m_delivered ? m_siteMaterials : 0; }
+        int Cargo() const { return m_cargo; }
         /// @brief 修理と表示が共有する上限を返す。
         /// @return 依頼補正込みの最大HP。
         float MaxHealth() const { return m_maxHealth; }
@@ -89,11 +89,19 @@ export namespace object
     private:
         // 自動Component更新/描画には登録せず、衝突後に一度だけ更新する。
         component::Animator m_animator;
-        shape::Rect m_explorationSite{{0, 0}, {32, 32}};
-        bool m_collected{};
-        bool m_delivered{};
+        struct Site
+        {
+            shape::Rect area{{0, 0}, {32, 32}};
+            int materials{};
+            bool collected{};
+        };
+        // 区間ごとに作り直す。遠征へ引き渡すのは納品済みの残高だけ。
+        Site m_sites[2]{};
+        int m_siteCount{1};
+        int m_cargo{};
+        int m_deposited{};
+        bool m_defenseGranted{};
         bool m_finalSection;
-        const int m_siteMaterials; // 1地点・1回の固定量。最終区間は素材なし。
         int m_materials;
         int m_shields;
         expedition::MagicShield m_magic;
