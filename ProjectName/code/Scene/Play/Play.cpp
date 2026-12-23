@@ -69,6 +69,7 @@ namespace scene
             auto spawnData = files.jsonIO.Load(files.GetDataDir() / "EnemySpawnConfig");
             // classic/C1では配分を上書きしない。区間開始時だけ確定し、更新へ依頼判定を持ち込まない。
             auto spawn = state.BuildSpawnConfig(spawnData);
+            spawn.relaxedOpening = world.relaxedOpening && state.Section() == 1;
             const auto& order = state.EnemyRoster(world.alphaCombat, spawn);
             return object::EnemySpawner(spawn,
                 combat::EnemyConfig::FromJson(data), {world.WorldWidth, world.WorldHeight},
@@ -104,7 +105,7 @@ namespace scene
         m_objManager->AddObject(new object::Map(world));
         m_base = new object::MovingBase(world, m_expedition.health, m_expedition.maxHealth,
             m_expedition.IsFinalSection(), m_expedition.materials, m_expedition.startingShields, m_expedition.magicLevel,
-            m_expedition.DriveMultiplier());
+            m_expedition.DriveMultiplier(), m_expedition.Section());
         m_expedition.startingShields = 0;
         m_objManager->AddObject(m_base);
         if (world.alphaCombat)
