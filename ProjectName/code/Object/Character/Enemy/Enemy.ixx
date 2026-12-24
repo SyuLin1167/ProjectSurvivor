@@ -119,7 +119,7 @@ export namespace object
         float m_health;        // 体力
     };
 
-    // ワールド座標で最寄りの有効な敵を1体だけ攻撃。命中時のみ対象を返す。
-    std::shared_ptr<Enemy> AttackNearest(const std::vector<std::shared_ptr<GameObject>>& candidates,
-        math::Vector2f origin, float range, float damage, float interval, double& remaining);
+    // 距離、同距離ではTargetIdの順で最大limit体に命中させる。待ち時間は一斉攻撃で1回だけ更新。
+    std::vector<std::shared_ptr<Enemy>> AttackNearest(const std::vector<std::shared_ptr<GameObject>>& candidates,
+        math::Vector2f origin, float range, float damage, float interval, double& remaining, int limit);
 }

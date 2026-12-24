@@ -80,6 +80,8 @@ namespace object
         // 成長の再選択時にも基礎値から計算する。ルート倍率を成長状態に保存・累乗しない。
         // ドロップ強化の1.5倍はAttackDamageで最後に適用し、時間切れでも区間倍率は残す。
         m_attack.Damage = m_baseAttack.Damage * growth.Multiplier(Upgrade::Damage) * routeMultiplier;
+        m_targetCount = growth.TargetCount();
+        m_attack.Range = m_baseAttack.Range * growth.Multiplier(Upgrade::Range);
         m_attack.Interval = m_baseAttack.Interval / growth.Multiplier(Upgrade::AttackSpeed);
         // 短縮後の間隔より長い待ち時間を残さず、即時追加攻撃も発生させない。
         m_attackRemaining = (std::min)(m_attackRemaining, double(m_attack.Interval));
@@ -102,19 +104,21 @@ namespace object
     void Player::UpdateAutoAttack()
     {
         // 同一更新の撃破だけを渡し、非アクティブ時は強化時間を消費しない。
-        m_killPosition.reset();
+        m_killPositions.clear();
         FrameRate::Countdown(m_boostSeconds, m_deltaTime);
-        m_hitEffect.Update(m_deltaTime);
+        for (auto& impact : m_impacts) impact.effect.Update(m_deltaTime);
         if (!FrameRate::Countdown(m_attackRemaining, m_deltaTime, true) || !m_referenceObjects) return;
-        const auto target = AttackNearest(m_referenceObjects(ObjectTag::ENEMY), Center(),
-            m_attack.Range, AttackDamage(), m_attack.Interval, m_attackRemaining);
-        if (!target) return;
-        // 経験値は戦闘モード共通。特殊ドロップの有無はPlay側で決める。
-        if (target->Health() <= 0)
-            m_killPosition = target->Center();
-        m_lastHit = target;
-        m_lastHitCenter = target->Center();
-        m_hitEffect.Hit(m_stageConfig.alphaCombat, target->Health() <= 0);
+        const auto hits = AttackNearest(m_referenceObjects(ObjectTag::ENEMY), Center(),
+            m_attack.Range, AttackDamage(), m_attack.Interval, m_attackRemaining, m_targetCount);
+        if (hits.empty()) return;
+        m_impacts.clear();
+        for (const auto& target : hits)
+        {
+            const bool killed = target->Health() <= 0;
+            if (killed) m_killPositions.push_back(target->Center());
+            m_impacts.push_back({target, target->Center(), {}});
+            m_impacts.back().effect.Hit(m_stageConfig.alphaCombat, killed);
+        }
     }
 
     void Player::Update()
@@ -168,11 +172,17 @@ namespace object
 
     void Player::Draw()
     {
-        if (m_hitEffect.Active())
+        for (const auto& impact : m_impacts)
         {
-            const auto target = std::dynamic_pointer_cast<Enemy>(m_lastHit.lock());
-            const auto hit = Camera::Instance().WorldToScreen(target ? target->Center() : m_lastHitCenter);
-            m_hitEffect.Draw(int(hit.x), int(hit.y));
+            if (!impact.effect.Active()) continue;
+            const auto target = std::dynamic_pointer_cast<Enemy>(impact.target.lock());
+            const auto hit = Camera::Instance().WorldToScreen(target ? target->Center() : impact.center);
+            if (m_impacts.size() > 1)
+            {
+                const auto from = Camera::Instance().WorldToScreen(Center());
+                DrawLine(int(from.x), int(from.y), int(hit.x), int(hit.y), GetColor(255, 211, 120), 2);
+            }
+            impact.effect.Draw(int(hit.x), int(hit.y));
         }
         // 画像を使わないclassic/C1比較表示は既存の青矩形を維持する。
         if (!m_stageConfig.alphaCombat)

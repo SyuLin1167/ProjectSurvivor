@@ -1,5 +1,6 @@
 ﻿module;
 #include <DxLib.h>
+#include <cstdio>
 module Scene.LevelUp;
 import UI.Button;
 import GameSystem.Window;
@@ -7,15 +8,31 @@ import MyLib.Shape.Rect;
 import <array>;
 namespace scene
 {
-    LevelUp::LevelUp(progression::ProgressionState& growth) : m_growth(growth)
+    LevelUp::LevelUp(progression::ProgressionState& growth, float baseRange) : m_growth(growth)
     {
-        const std::array<const char*,4> labels{"攻撃力 +20%", "攻撃速度 +15%", "移動速度 +10%", "磁石範囲 +25%"};
+        using progression::Upgrade;
+        const std::array<const char*, static_cast<size_t>(Upgrade::Count)> labels{
+            "攻撃力", "攻撃速度", "移動速度", "吸引範囲", "攻撃弾数", "攻撃範囲" };
         const auto size = gameSystem::Window::GetWindowData()->SIZE;
         float y = float(size.y) / 2 - 50;
         for (const auto choice : growth.Choices())
         {
-            ui::ButtonDef button(labels[static_cast<size_t>(choice)],
-                shape::Rect{{float(size.x)/2 - 200, y}, {400, 60}}, GetColor(170,200,220));
+            const int rank = growth.Rank(choice);
+            const auto name = labels[static_cast<size_t>(choice)];
+            char text[192];
+            if (choice == Upgrade::Targets)
+                sprintf_s(text, "%s  Lv.%d/%d    %d体 → %d体    近い敵を同時攻撃",
+                    name, rank, progression::MaxTargetRank, growth.TargetCount(), growth.TargetCount() + 1);
+            else if (choice == Upgrade::Range)
+                sprintf_s(text, "%s  Lv.%d/%d    %.0fu → %.0fu    射程 +%.0fu",
+                    name, rank, progression::MaxRangeRank, baseRange * growth.Multiplier(choice),
+                    baseRange * growth.Multiplier(choice, 1), baseRange * progression::RangeStep);
+            else
+                sprintf_s(text, "%s  Lv.%d    基礎値比 %.0f%% → %.0f%%    +%.0f%%",
+                    name, rank, 100 * growth.Multiplier(choice), 100 * growth.Multiplier(choice, 1),
+                    100 * (growth.Multiplier(choice, 1) - growth.Multiplier(choice)));
+            ui::ButtonDef button(text,
+                shape::Rect{{float(size.x)/2 - 280, y}, {560, 60}}, GetColor(170,200,220));
             button.onReleased = [this, choice] { m_choice = choice; };
             m_ui.Create<ui::Button>(&button);
             y += 80;
@@ -33,9 +50,9 @@ namespace scene
         SetDrawBlendMode(DX_BLENDMODE_ALPHA, 180);
         DrawBox(0,0,size.x,size.y,GetColor(0,0,0),TRUE);
         SetDrawBlendMode(DX_BLENDMODE_NOBLEND, 0);
-        DrawString(size.x/2-200,size.y/2-110,"LEVEL UP / 強化を1つ選択",GetColor(255,255,255));
+        DrawString(size.x/2-280,size.y/2-110,"LEVEL UP / 強化を1つ選択",GetColor(255,255,255));
         // 大量取得時も残り選択数を示し、同じ画面の繰り返しを停止と誤認させない。
-        DrawFormatString(size.x/2-200, size.y/2-85, GetColor(255,255,255),
+        DrawFormatString(size.x/2-280, size.y/2-85, GetColor(255,255,255),
             "Lv.%d / %d   残り選択: %d", m_growth.Level(), progression::MaxLevel, m_growth.Pending());
         m_ui.Draw();
     }

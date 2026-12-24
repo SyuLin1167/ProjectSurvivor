@@ -2,6 +2,7 @@
 import MyLib.File.JsonValue;
 import MyLib.File.JsonIO;
 import <array>;
+import <vector>;
 import <cstdint>;
 import <stdexcept>;
 import <limits>;
@@ -10,8 +11,12 @@ import <algorithm>;
 export namespace progression
 {
     inline constexpr int MaxLevel = 99; // 遠征内の上限。HUDと選択回数もこの値を参照する。
-    /// <summary>試行内だけ有効な4種類の強化。</summary>
-    enum class Upgrade { Damage, AttackSpeed, Movement, Magnet };
+    /// <summary>遠征内だけ有効な強化。Countは種類数。</summary>
+    enum class Upgrade { Damage, AttackSpeed, Movement, Magnet, Targets, Range, Count };
+    inline constexpr int MaxTargetRank = 2;
+    inline constexpr int MaxRangeRank = 3;
+    inline constexpr float RangeStep = 0.20f;
+    inline constexpr int ChoiceCount = 3;
     /// <summary>Lv2〜5の必要XPと、その後の線形増加量。外部設定は開始時だけ検証する。</summary>
     struct Config
     {
@@ -47,7 +52,7 @@ export namespace progression
         uint64_t m_xp = 0; // 次のレベルへ消費する残高。Lv99では余剰XP。
         uint64_t m_totalXp = 0; // 区間を跨ぐ取得累計。レベルアップで消費しない。
         int m_level = 1, m_pending = 0, m_selected = 0;
-        std::array<int, 4> m_ranks{}; // 個別の取得上限は設けない。遠征全体で最大98選択なので枯渇しない。
+        std::array<int, static_cast<size_t>(Upgrade::Count)> m_ranks{};
     public:
         /// <summary>検証済み設定で新規試行を開始する。</summary>
         /// <param name="config">必要XP。</param>
@@ -68,12 +73,22 @@ export namespace progression
                 ++m_pending;
             }
         }
-        /// <summary>選択回数ごとに開始位置をずらす固定巡回で、異なる3候補を提示する。</summary>
-        /// <returns>表示順の異なる3候補。4種類とも再取得可能なので、98回の選択中も枯渇しない。</returns>
-        std::array<Upgrade, 3> Choices() const
+        int Rank(Upgrade upgrade) const { return m_ranks.at(static_cast<size_t>(upgrade)); }
+        int TargetCount() const { return 1 + Rank(Upgrade::Targets); }
+
+        // 全種類を高々一巡する。上限到達分を飛ばし、残りが少なければその件数だけ返す。
+        std::vector<Upgrade> Choices() const
         {
-            std::array<Upgrade, 3> result{};
-            for (int i = 0; i < 3; ++i) result[i] = static_cast<Upgrade>((m_selected + i) % 4);
+            std::vector<Upgrade> result;
+            result.reserve(ChoiceCount);
+            const int count = static_cast<int>(Upgrade::Count);
+            for (int i = 0; i < count && result.size() < ChoiceCount; ++i)
+            {
+                const auto candidate = static_cast<Upgrade>((m_selected + i) % count);
+                if (candidate == Upgrade::Targets && Rank(candidate) >= MaxTargetRank) continue;
+                if (candidate == Upgrade::Range && Rank(candidate) >= MaxRangeRank) continue;
+                result.push_back(candidate);
+            }
             return result;
         }
         /// <summary>提示候補から選び、一つの保留を消費する。古い入力の再適用を拒否する。</summary>
@@ -115,12 +130,13 @@ export namespace progression
         }
         /// <summary>各強化の加算倍率を返す。</summary>
         /// <param name="upgrade">能力の種類。</param>
+        /// <param name="extraRank">選択後の表示用に加える段階。</param>
         /// <returns>基礎値に掛ける倍率。攻撃速度のみ間隔の除数。</returns>
-        float Multiplier(Upgrade upgrade) const
+        float Multiplier(Upgrade upgrade, int extraRank = 0) const
         {
-            const std::array<float,4> increments{0.20f,0.15f,0.10f,0.25f};
-            const auto index = static_cast<size_t>(upgrade);
-            return 1 + increments[index] * m_ranks[index];
+            constexpr std::array<float, static_cast<size_t>(Upgrade::Count)> increments{
+                0.20f, 0.15f, 0.10f, 0.25f, 0.0f, RangeStep };
+            return 1 + increments.at(static_cast<size_t>(upgrade)) * (Rank(upgrade) + extraRank);
         }
     };
 }
