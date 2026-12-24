@@ -26,19 +26,17 @@ namespace scene
         // 遠征値だけを所有し、旧Play・敵・Colliderを保持しない。ボタンもシーンごとの新規個体。
         const float x = gameSystem::Window::GetWindowData()->SIZE.x / 2.0f - 450;
         auto name = m_ui.Create<ui::TextLabel>(quest::DisplayText(m_state.quest.name));
-        m_ui.GetElement(name)->SetPosition({x, 300});
+        m_ui.GetElement(name)->SetPosition({x, 272});
 
         // 選択肢の順序と個数は接続データが決める。ボタンへsafe/dangerの分岐を埋め込まない。
-        float y = 480;
+        float y = 432;
         for (const auto& id : m_state.CurrentNode().next)
         {
             const auto& node = expedition::DefaultMap().Find(id);
             ui::ButtonDef route(node.name, shape::Rect{{x, y}, {220, 50}}, GetColor(150,180,220));
             route.onReleased = [this, id] { SelectRoute(id); };
             m_ui.Create<ui::Button>(&route);
-            auto detail = m_ui.Create<ui::TextLabel>(node.description);
-            m_ui.GetElement(detail)->SetPosition({x + 240, y + 12});
-            y += 100;
+            y += 56;
         }
 
         // ルートを選び直しても決済前の選択だけ保持する。
@@ -102,17 +100,51 @@ namespace scene
     void Relay::Draw()
     {
         const int x = int(gameSystem::Window::GetWindowData()->SIZE.x / 2) - 450;
-        DrawFormatString(x, 360, GetColor(230,230,230), "RELAY  Section %d / %d complete",
+        DrawFormatString(x, 314, GetColor(230,230,230), "RELAY  Section %d / %d complete",
             m_state.Section(), m_state.SectionCount());
-        DrawFormatString(x, 410, GetColor(230,230,230), "HP %.0f / %.0f    Lv.%d",
+        DrawFormatString(x, 352, GetColor(230,230,230), "HP %.0f / %.0f    Lv.%d",
             m_state.health, m_state.maxHealth, m_state.growth.Level());
 
         // 選択中も残HPを書き換えず、出発確定との違いを表示する。
+        // 適用する値から選択前の比較表を描き、調整後も説明と実際の効果を一致させる。
+        const auto header = GetColor(175, 197, 220);
+        DrawString(x, 398, "次区間の経路", header);
+        DrawString(x + 244, 398, "地形", header);
+        DrawString(x + 338, 398, "メリット", header);
+        DrawString(x + 630, 398, "制約・注意点", header);
+        const auto plus = GetColor(115, 229, 185);
+        const auto minus = GetColor(255, 185, 140);
+        int y = 447;
+        for (const auto& id : m_state.CurrentNode().next)
+        {
+            const auto& node = expedition::DefaultMap().Find(id);
+            const auto& route = node.route;
+            if (m_selected && *m_selected == id)
+                DrawBox(x - 12, y - 15, x - 6, y + 35, GetColor(255, 212, 120), TRUE);
+            DrawString(x + 244, y, node.terrain.c_str(), header);
+            if (route.siteBonus.materials)
+                DrawFormatString(x + 338, y, plus, "%s 素材+%d（要納品）",
+                    node.layer == 1 ? (route.siteBonus.index == 0 ? "近距離地点" : "遠距離地点") : "探索地点", route.siteBonus.materials);
+            else if (route.entryHeal)
+                DrawFormatString(x + 338, y, plus, "進入時 キャラバンHP +%.0f", route.entryHeal);
+            else
+                DrawFormatString(x + 338, y, plus, "プレイヤー攻撃力 +%.0f%%", (route.damageMultiplier - 1) * 100);
+
+            if (route.intervalMultiplier != 1)
+                DrawFormatString(x + 630, y, minus, "敵出現間隔 %.0f%%短縮 / 回復なし", (1 - route.intervalMultiplier) * 100);
+            else if (route.rangeMultiplier != 1)
+                DrawFormatString(x + 630, y, minus, "プレイヤー射程 %.0f%%減少", (1 - route.rangeMultiplier) * 100);
+            else if (route.enemyLimit)
+                DrawFormatString(x + 630, y, minus, "終盤上限%d体 / %s", *route.enemyLimit,
+                    route.entryHeal ? "攻撃補正なし" : "回復なし");
+            y += 56;
+        }
+
         if (m_selected)
-            DrawFormatString(x, 660, GetColor(230,230,230), "選択: %s / 効果は次区間から有効",
+            DrawFormatString(x, 666, GetColor(230,230,230), "選択: %s / 効果は次区間から有効",
                 expedition::DefaultMap().Find(*m_selected).name.c_str());
         else
-            DrawString(x, 660, "ルートを選択してください", GetColor(230,230,230));
+            DrawString(x, 666, "ルートを選択してください", GetColor(230,230,230));
         const auto color = GetColor(210, 230, 245);
         int column = x + offerOffset;
         for (const auto& offer : expedition::offers)

@@ -16,7 +16,8 @@ import <cmath>;
 namespace object
 {
     MovingBase::MovingBase(const stage::StageConfig& config, float initialHealth, float maxHealth,
-        bool finalSection, int materials, int shields, int magicLevel, float driveMultiplier, int section)
+        bool finalSection, int materials, int shields, int magicLevel, float driveMultiplier, int section,
+        expedition::SiteBonus bonus)
         : m_finalSection(finalSection),
           m_materials(materials), m_shields(shields), m_magic(magicLevel), m_driveMultiplier(driveMultiplier),
           m_maxHealth(maxHealth), m_health(initialHealth), m_config(config)
@@ -38,6 +39,9 @@ namespace object
             m_sites[0].area = shape::Rect{{2368 - 16, y - 16}, {32, 32}};
             m_sites[0].materials = finalSection ? 0 : (boosted ? 2 : 1);
         }
+        // 地点の報酬だけを増やす。未回収・未納品分を残高に含めない。
+        if (!finalSection && bonus.index >= 0 && bonus.index < m_siteCount)
+            m_sites[bonus.index].materials += bonus.materials;
     }
 
     MovingBase::~MovingBase()
@@ -156,8 +160,9 @@ namespace object
         }
         else if (m_siteCount == 2)
         {
-            DrawFormatString(24, 170, color, "素材%d  近%s 遠%s  納品%d  運搬%d%s",
-                m_materials, m_sites[0].collected ? "済" : "X", m_sites[1].collected ? "済" : "X",
+            DrawFormatString(24, 170, color, "素材%d  近%s%d 遠%s%d  納品%d  運搬%d%s",
+                m_materials, m_sites[0].collected ? "済" : "X", m_sites[0].materials,
+                m_sites[1].collected ? "済" : "X", m_sites[1].materials,
                 m_deposited, m_cargo, m_cargo ? "→帰還" : "");
         }
         else if (m_deposited)

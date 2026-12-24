@@ -5,6 +5,7 @@ import Component.CombatEffect;
 import Component.Animator;
 import Asset.ArcaneCaravan;
 import Scene.StageConfig;
+import Expedition.ExpeditionMap;
 import MyLib.Shape.Rect;
 
 export namespace object
@@ -22,8 +23,10 @@ export namespace object
         /// <param name="shields">この区間に限り有効な購入済み防御回数。</param>
         /// <param name="driveMultiplier">区間開始時の駆動倍率。基礎速度は変更しない。</param>
         /// <param name="section">1始まりの区間番号。旧単区間試験は0。</param>
+        /// <param name="bonus">回収前に対象地点だけに加える経路ボーナス。</param>
         explicit MovingBase(const stage::StageConfig& config, float initialHealth = 100, float maxHealth = 100,
-            bool finalSection = true, int materials = 0, int shields = 0, int magicLevel = 0, float driveMultiplier = 1.0f, int section = 0);
+            bool finalSection = true, int materials = 0, int shields = 0, int magicLevel = 0, float driveMultiplier = 1.0f, int section = 0,
+            expedition::SiteBonus bonus = {});
         /// <summary>所有するコライダーを解放する。</summary>
         ~MovingBase();
         /// <summary>承認された中心座標から拠点矩形とコライダーを初期化する。</summary>

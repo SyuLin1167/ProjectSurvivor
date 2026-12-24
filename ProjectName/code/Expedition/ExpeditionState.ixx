@@ -119,16 +119,15 @@ export namespace expedition
             health = (std::min)(maxHealth, health + next.route.entryHeal);
         }
 
-        /// <summary>依頼設定へ区間の上限を反映する。比較用classicの意味は変更しない。</summary>
+        /// <summary>依頼設定から区間の上限と出現間隔を毎回組み立てる。</summary>
         /// <param name="source">既存の基本EnemySpawnConfig JSON。</param>
-        /// <returns>生成器へ渡す検証済み設定。周期・候補・個体性能は維持する。</returns>
+        /// <returns>生成器へ渡す検証済み設定。初回待機・候補・個体性能は維持する。</returns>
         object::EnemySpawnConfig BuildSpawnConfig(const json& source) const
         {
             auto config = quest.BuildSpawnConfig(source);
             const auto& route = CurrentNode().route;
             if (config.offscreen && route.enemyLimit) config.limit = *route.enemyLimit;
-            // 依頼設定はBuildSpawnConfig、ルート上限10/12はMap構築時に検証済み。
-            // offscreenの上限だけを置き換えても他の制約は変わらないため、同じ検証を再実行しない。
+            config.intervalMultiplier = route.intervalMultiplier;
             return config;
         }
 

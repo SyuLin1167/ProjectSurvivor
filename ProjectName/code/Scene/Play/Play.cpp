@@ -105,7 +105,7 @@ namespace scene
         m_objManager->AddObject(new object::Map(world));
         m_base = new object::MovingBase(world, m_expedition.health, m_expedition.maxHealth,
             m_expedition.IsFinalSection(), m_expedition.materials, m_expedition.startingShields, m_expedition.magicLevel,
-            m_expedition.DriveMultiplier(), m_expedition.Section());
+            m_expedition.DriveMultiplier(), m_expedition.Section(), m_expedition.CurrentNode().route.siteBonus);
         m_expedition.startingShields = 0;
         m_objManager->AddObject(m_base);
         if (world.alphaCombat)
@@ -156,7 +156,8 @@ namespace scene
     void Play::ApplyGrowth()
     {
         // Playerのコンポーネント生成後に適用し、区間再開でも基礎値から一度だけ計算する。
-        m_player->ApplyProgression(m_expedition.growth, m_expedition.CurrentNode().route.damageMultiplier);
+        const auto& route = m_expedition.CurrentNode().route;
+        m_player->ApplyProgression(m_expedition.growth, route.damageMultiplier, route.rangeMultiplier);
         m_experience.SetMagnetRadius(object::ExperienceDrops::MagnetRadius *
             m_expedition.growth.Multiplier(progression::Upgrade::Magnet));
         m_growthDirty = false;
@@ -208,7 +209,7 @@ namespace scene
         if (m_expedition.growth.Pending() > 0)
         {
             m_growthDirty = true;
-            return CmdPush{ [this] { return std::make_shared<LevelUp>(m_expedition.growth, m_player->BaseRange()); } };
+            return CmdPush{ [this] { return std::make_shared<LevelUp>(m_expedition.growth, m_player->BaseRange() * m_expedition.CurrentNode().route.rangeMultiplier); } };
         }
         if (m_growthDirty)
         {
@@ -254,7 +255,7 @@ namespace scene
         if (m_expedition.growth.Pending() > 0)
         {
             m_growthDirty = true;
-            next = CmdPush{ [this] { return std::make_shared<LevelUp>(m_expedition.growth, m_player->BaseRange()); } };
+            next = CmdPush{ [this] { return std::make_shared<LevelUp>(m_expedition.growth, m_player->BaseRange() * m_expedition.CurrentNode().route.rangeMultiplier); } };
         }
         // Pushはフレーム終端に適用する。既に進めた移動と生成時計のdtを一致させる。
         m_base->CheckPickup(m_player->Center(), m_player->pData.size);
@@ -315,8 +316,8 @@ namespace scene
         const int growthY = int(Window::GetWindowData()->SIZE.y) - 58;
         DrawFormatString(18, growthY, GetColor(90,220,255), "TOTAL XP: %llu",
             static_cast<unsigned long long>(m_expedition.growth.TotalXp()));
-        DrawFormatString(480, growthY, GetColor(230,230,230), "SECTION %d / %d",
-            m_expedition.Section(), m_expedition.SectionCount());
+        DrawFormatString(480, growthY, GetColor(230,230,230), "SECTION %d / %d   %s",
+            m_expedition.Section(), m_expedition.SectionCount(), m_expedition.CurrentNode().name.c_str());
         if (m_expedition.growth.Level() == progression::MaxLevel)
             DrawFormatString(180, growthY, GetColor(90,220,255), "Lv.%d MAX", progression::MaxLevel);
         else
