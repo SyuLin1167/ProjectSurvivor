@@ -13,32 +13,40 @@ using namespace math;
 
 namespace object
 {
-    std::shared_ptr<Enemy> AttackNearest(const std::vector<std::shared_ptr<GameObject>>& candidates,
-        Vector2f origin, float range, float damage, float interval, double& remaining)
+    std::vector<std::shared_ptr<Enemy>> AttackNearest(const std::vector<std::shared_ptr<GameObject>>& candidates,
+        Vector2f origin, float range, float damage, float interval, double& remaining, int limit)
     {
-        std::shared_ptr<Enemy> target;
-        float nearest = range;
-        for (const auto& item : candidates)
+        std::vector<std::shared_ptr<Enemy>> hits;
+        // 少数の対象だけ必要なので、敵一覧を並べ替えず発射済みの相手を除いて再検索する。
+        for (int shot = 0; shot < limit; ++shot)
         {
-            const auto enemy = std::dynamic_pointer_cast<Enemy>(item);
-            if (!enemy || !enemy->CanBeAttacked()) continue;
-            const float distance = origin.Distance(enemy->Center());
-            if (distance <= range && (!target || distance < nearest ||
-                (distance == nearest && enemy->TargetId() < target->TargetId())))
+            std::shared_ptr<Enemy> target;
+            float nearest = range;
+            for (const auto& item : candidates)
             {
-                target = enemy;
-                nearest = distance;
+                const auto enemy = std::dynamic_pointer_cast<Enemy>(item);
+                if (!enemy || !enemy->CanBeAttacked() ||
+                    std::find(hits.begin(), hits.end(), enemy) != hits.end()) continue;
+                const float distance = origin.Distance(enemy->Center());
+                if (distance <= range && (!target || distance < nearest ||
+                    (distance == nearest && enemy->TargetId() < target->TargetId())))
+                {
+                    target = enemy;
+                    nearest = distance;
+                }
             }
+            // TakeDamageで直前に生存を再確認し、撃破時に即座に対象外にする。
+            if (!target || !target->TakeDamage(damage)) break;
+            hits.push_back(target);
         }
-        // TakeDamageで生存を再確認し、撃破時は次の攻撃より先に対象外にする。
-        if (!target || !target->TakeDamage(damage))
+        if (hits.empty())
         {
             remaining = 0;
             return {};
         }
         // 端数を保持するが、遅延分をまとめて発射しない。
         remaining = interval + (remaining > -interval ? remaining : 0.0);
-        return target;
+        return hits;
     }
 
     Enemy::Enemy(Vector2f center, const combat::EnemyConfig& config) : m_config(config), id{}

@@ -12,9 +12,10 @@ export namespace scene
         ui::UIManager m_ui;
         std::optional<progression::Upgrade> m_choice;
     public:
-        /// <summary>Playの成長状態から3つのボタンを生成する。</summary>
+        /// <summary>Playの成長状態から候補数分のボタンを生成する。</summary>
         /// <param name="growth">下位Playの試行内状態。</param>
-        explicit LevelUp(progression::ProgressionState& growth);
+        /// <param name="baseRange">強化前の基礎射程（u）。</param>
+        explicit LevelUp(progression::ProgressionState& growth, float baseRange);
         /// <summary>背景シーンを背面に描く。</summary>
         /// <returns>常にtrue。</returns>
         bool DrawsBelow() const override { return true; }
@@ -23,7 +24,7 @@ export namespace scene
         /// <summary>選択を確定した場合だけPopする。</summary>
         /// <returns>Popまたは継続。</returns>
         SceneCmd Update() override;
-        /// <summary>半透明背景と3候補を描く。</summary>
+        /// <summary>半透明背景と提示候補を描く。</summary>
         void Draw() override;
     };
 }

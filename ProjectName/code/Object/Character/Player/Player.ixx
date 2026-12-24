@@ -75,7 +75,7 @@ export namespace object
 
         /// <summary>この更新で撃破した位置を一度だけ渡す。</summary>
         /// <returns>撃破がなければ空。</returns>
-        auto TakeKillPosition() { return std::exchange(m_killPosition, std::nullopt); }
+        auto TakeKillPositions() { return std::exchange(m_killPositions, {}); }
         /// <summary>強化時間を更新する。倍率は加算しない。</summary>
         void BoostAttack() { m_boostSeconds = 10.0; }
         /// <summary>強化中のHUDに使用する。</summary>
@@ -92,6 +92,8 @@ export namespace object
         /// <summary>成長後の攻撃間隔。</summary>
         /// <returns>ゲーム秒。</returns>
         float AttackInterval() const { return m_attack.Interval; }
+        /// <summary>強化選択の射程プレビューに使う基礎値（u）。</summary>
+        float BaseRange() const { return m_baseAttack.Range; }
 
         /// <summary>停止中も保持する表示方向。</summary>
         /// <returns>採用原本に対応する8方向。</returns>
@@ -107,7 +109,7 @@ export namespace object
         PlayerData pData; // プレイヤー情報
         col2d::ColliderID id;   // コライダーの識別子
     private:
-        /// <summary>1更新につき最大1体へ、承認済みの自動攻撃を適用する。</summary>
+        /// <summary>一度の攻撃で、強化段階に応じた数の異なる敵へダメージを与える。</summary>
         void UpdateAutoAttack();
         /// <summary>実変位から表示を選び、既存Animatorを一度更新する。Alpha表示でのみ呼ぶ。</summary>
         /// <param name="delta">衝突解決後の変位(u)。</param>
@@ -119,13 +121,18 @@ export namespace object
         combat::PlayerAttackConfig m_attack{};
         combat::PlayerAttackConfig m_baseAttack{};
         component::MoveWithKey* m_move = nullptr; // Initで生成し、ComponentManagerがPlay中保持。
-        std::optional<math::Vector2f> m_killPosition;
+        std::vector<math::Vector2f> m_killPositions;
+        int m_targetCount = 1;
         double m_boostSeconds{};
         double m_attackRemaining{}; // 秒。初回と対象なしでは即時発動可能。
         std::function<std::vector<std::shared_ptr<GameObject>>(uint32_t)> m_referenceObjects;
-        std::weak_ptr<GameObject> m_lastHit; // 表示用。撃破した敵の寿命を延ばさない。
-        math::Vector2f m_lastHitCenter{};
-        component::CombatEffect m_hitEffect;
+        struct Impact
+        {
+            std::weak_ptr<GameObject> target; // 敵が消えても撃破位置で演出だけを続ける。
+            math::Vector2f center;
+            component::CombatEffect effect;
+        };
+        std::vector<Impact> m_impacts;
         stage::StageConfig m_stageConfig{}; // JSONから読み込んだ試作設定
         math::Vector2f m_cameraCenter{};
     };

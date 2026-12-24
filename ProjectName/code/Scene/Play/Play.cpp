@@ -168,9 +168,10 @@ namespace scene
         const auto dt = FrameRate::GetDeltaTime();
         FrameRate::Countdown(m_beamTime, dt);
         if (!FrameRate::Countdown(m_interceptRemaining, dt, true)) return {};
-        const auto target = object::AttackNearest(m_objManager->GetObjForTag(object::ENEMY),
-            m_base->Center(), m_interceptor.Range, m_interceptor.Damage, m_interceptor.Interval, m_interceptRemaining);
-        if (!target) return {};
+        const auto hits = object::AttackNearest(m_objManager->GetObjForTag(object::ENEMY),
+            m_base->Center(), m_interceptor.Range, m_interceptor.Damage, m_interceptor.Interval, m_interceptRemaining, 1);
+        if (hits.empty()) return {};
+        const auto& target = hits.front();
         m_beamTime = 0.14f;
         m_impact = target->Center();
         if (target->Health() <= 0) return m_impact;
@@ -207,7 +208,7 @@ namespace scene
         if (m_expedition.growth.Pending() > 0)
         {
             m_growthDirty = true;
-            return CmdPush{ [this] { return std::make_shared<LevelUp>(m_expedition.growth); } };
+            return CmdPush{ [this] { return std::make_shared<LevelUp>(m_expedition.growth, m_player->BaseRange()); } };
         }
         if (m_growthDirty)
         {
@@ -247,13 +248,13 @@ namespace scene
             if (m_drops) m_drops->Roll(position);
         };
         if (intercepted) reward(*intercepted);
-        if (const auto position = m_player->TakeKillPosition()) reward(*position);
+        for (const auto& position : m_player->TakeKillPositions()) reward(position);
         m_expedition.growth.AddExperience(m_experience.TakeExperience());
         SceneCmd next;
         if (m_expedition.growth.Pending() > 0)
         {
             m_growthDirty = true;
-            next = CmdPush{ [this] { return std::make_shared<LevelUp>(m_expedition.growth); } };
+            next = CmdPush{ [this] { return std::make_shared<LevelUp>(m_expedition.growth, m_player->BaseRange()); } };
         }
         // Pushはフレーム終端に適用する。既に進めた移動と生成時計のdtを一致させる。
         m_base->CheckPickup(m_player->Center(), m_player->pData.size);
