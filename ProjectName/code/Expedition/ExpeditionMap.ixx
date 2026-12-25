@@ -13,12 +13,21 @@ export namespace expedition
     /// <summary>マップ上の区間種別。現試作では戦闘のみを扱う。</summary>
     enum class NodeKind { Battle };
 
+    struct SiteBonus
+    {
+        int index = 0; // 0: 近距離または単独地点、1: 遠距離地点
+        int materials = 0;
+    };
+
     /// <summary>進入時報酬と、そのノード内だけで使う戦闘条件。成長・アイテム状態は持たない。</summary>
     struct RouteConditions
     {
         std::optional<int> enemyLimit; // 画面外生成の最終段階上限。未指定は依頼の値。
         float entryHeal = 0; // 進入時に一度だけ加えるHP。
         float damageMultiplier = 1; // 基礎攻撃力と成長の積に掛ける区間倍率。
+        double intervalMultiplier = 1; // 初回待機を含まない通常出現周期の倍率。
+        float rangeMultiplier = 1; // 成長適用後のプレイヤー射程だけに掛ける。
+        SiteBonus siteBonus{};
     };
 
     /// <summary>ノードの不変定義。IDは配列添字ではなく、接続はIDで指定する。</summary>
@@ -28,7 +37,7 @@ export namespace expedition
         NodeKind kind = NodeKind::Battle;
         int layer = 0; // 0始まりの区間階層。同階層への接続は禁止。
         std::vector<std::string> next;
-        std::string name, description; // 既存UIへ渡す表示文字列。
+        std::string name, terrain; // 既存UIへ渡す表示文字列。
         RouteConditions route;
     };
 
@@ -53,7 +62,11 @@ export namespace expedition
                 const auto& route = node.route;
                 if ((route.enemyLimit && *route.enemyLimit != 10 && *route.enemyLimit != 12) ||
                     !std::isfinite(route.entryHeal) || route.entryHeal < 0 ||
-                    !std::isfinite(route.damageMultiplier) || route.damageMultiplier <= 0)
+                    !std::isfinite(route.damageMultiplier) || route.damageMultiplier <= 0 ||
+                    !std::isfinite(route.intervalMultiplier) || route.intervalMultiplier <= 0 ||
+                    !std::isfinite(route.rangeMultiplier) || route.rangeMultiplier <= 0 ||
+                    route.siteBonus.materials < 0 || route.siteBonus.index < 0 ||
+                    route.siteBonus.index > 1 || (route.siteBonus.materials && node.next.empty()))
                     throw std::runtime_error("ExpeditionMap: invalid route conditions");
                 m_sectionCount = (std::max)(m_sectionCount, node.layer + 1);
             }
@@ -105,23 +118,44 @@ export namespace expedition
         int m_sectionCount = 0;
     };
 
-    /// <summary>5区間試作の読み取り専用定義。接続と仮値の追加・調整箇所を一か所に限定する。</summary>
-    /// <returns>アプリ存続中に有効な検証済み固定マップ。遠征状態は共有しない。</returns>
+    // 区間ごとに接続先を作り、次の層を直前の全経路から選べるようにする。
+    inline ExpeditionMap BuildDefaultMap()
+    {
+        RouteConditions safe{10, 20, 1}, danger{12, 0, 1.25f};
+        RouteConditions oldRoad, forest;
+        oldRoad.intervalMultiplier = 0.85;
+        oldRoad.siteBonus = {0, 1};
+        forest.entryHeal = 30;
+        forest.rangeMultiplier = 0.8f;
+
+        std::vector<MapNode> nodes;
+        nodes.push_back({"departure", NodeKind::Battle, 0, {}, "出発", "街道", {}});
+        size_t previous = 0;
+        constexpr int lastSection = 5;
+        for (int section = 2; section <= lastSection; ++section)
+        {
+            const size_t first = nodes.size();
+            const auto suffix = std::to_string(section);
+            // 既存の第2区間IDには数字を付けない。
+            const std::string legacy = section == 2 ? "" : suffix;
+            const auto add = [&](const std::string& id, const char* name, const char* terrain, const RouteConditions& route) {
+                nodes.push_back({id, NodeKind::Battle, section - 1, {}, name, terrain, route});
+                for (size_t i = previous; i < first; ++i) nodes[i].next.push_back(id);
+            };
+            add("safe" + legacy, "安全ルート", "街道", safe);
+            add("danger" + legacy, "危険ルート", "街道", danger);
+            // 最終区間の探索報酬は防御のみ。
+            if (section < lastSection) add("old" + suffix, "忘れられた旧道", "旧道", oldRoad);
+            add("fog" + suffix, "灰霧の森", "森林", forest);
+            previous = first;
+        }
+        return ExpeditionMap(std::move(nodes), "departure");
+    }
+
+    /// <summary>検証済みマップは共有し、HP・強化状態は遠征ごとに所有する。</summary>
     inline const ExpeditionMap& DefaultMap()
     {
-        // 同じ階層の両ルートが次階層の2択へ合流する固定9ノード。分岐ごとに枝を複製しない。
-        static const RouteConditions safe{10, 20, 1}, danger{12, 0, 1.25f};
-        static const ExpeditionMap map({
-            {"departure", NodeKind::Battle, 0, {"safe", "danger"}, "出発", "通常戦闘", {}},
-            {"safe", NodeKind::Battle, 1, {"safe3", "danger3"}, "安全ルート", "上限10体 / 進入時HP+20", safe},
-            {"danger", NodeKind::Battle, 1, {"safe3", "danger3"}, "危険ルート", "上限12体 / 攻撃+25% / 回復なし", danger},
-            {"safe3", NodeKind::Battle, 2, {"safe4", "danger4"}, "安全ルート", "上限10体 / 進入時HP+20", safe},
-            {"danger3", NodeKind::Battle, 2, {"safe4", "danger4"}, "危険ルート", "上限12体 / 攻撃+25% / 回復なし", danger},
-            {"safe4", NodeKind::Battle, 3, {"safe5", "danger5"}, "安全ルート", "上限10体 / 進入時HP+20", safe},
-            {"danger4", NodeKind::Battle, 3, {"safe5", "danger5"}, "危険ルート", "上限12体 / 攻撃+25% / 回復なし", danger},
-            {"safe5", NodeKind::Battle, 4, {}, "安全ルート", "上限10体 / 進入時HP+20", safe},
-            {"danger5", NodeKind::Battle, 4, {}, "危険ルート", "上限12体 / 攻撃+25% / 回復なし", danger}
-        }, "departure");
+        static const ExpeditionMap map = BuildDefaultMap();
         return map;
     }
 }

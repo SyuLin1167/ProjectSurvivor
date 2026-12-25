@@ -24,7 +24,7 @@ namespace scene
                 sprintf_s(text, "%s  Lv.%d/%d    %d体 → %d体    近い敵を同時攻撃",
                     name, rank, progression::MaxTargetRank, growth.TargetCount(), growth.TargetCount() + 1);
             else if (choice == Upgrade::Range)
-                sprintf_s(text, "%s  Lv.%d/%d    %.0fu → %.0fu    射程 +%.0fu",
+                sprintf_s(text, "%s  Lv.%d/%d    %.1fu → %.1fu    射程 +%.1fu",
                     name, rank, progression::MaxRangeRank, baseRange * growth.Multiplier(choice),
                     baseRange * growth.Multiplier(choice, 1), baseRange * progression::RangeStep);
             else

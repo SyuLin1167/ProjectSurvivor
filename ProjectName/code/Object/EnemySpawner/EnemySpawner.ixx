@@ -32,6 +32,7 @@ export namespace object
         uint32_t seed = 1901;
         bool stagedCount = false; // #19 v2のみ、期限20秒以降を最大2体にする。
         bool offscreen = false; // 画面外の段階生成。旧比較はfalse。
+        double intervalMultiplier = 1; // 現在の経路だけの周期補正。
         bool relaxedOpening = false; // 第1区間の画面外生成だけで有効。
         /// <summary>段階ごとの生存上限を返す。</summary>
         /// <param name="time">予約期限のゲーム秒。</param>
@@ -95,6 +96,10 @@ export namespace object
         /// <param name="time">新規Play開始からのゲーム秒数。</param>
         /// <returns>次回予約の秒数。画面外は20/45秒で2.5（緩和時2.9）→2→1.5秒。旧候補は20/40秒で3/2.5秒。</returns>
         double IntervalAt(double time) const
+        {
+            return BaseIntervalAt(time) * intervalMultiplier;
+        }
+        double BaseIntervalAt(double time) const
         {
             if (offscreen)
             {
