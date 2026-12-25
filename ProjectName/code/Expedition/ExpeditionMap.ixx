@@ -11,6 +11,18 @@ import <cmath>;
 export namespace expedition
 {
     /// <summary>マップ上の区間種別。現試作では戦闘のみを扱う。</summary>
+    enum class Terrain { PilgrimRoad, OldRoad, AshMistForest };
+
+    inline const char* TerrainName(Terrain terrain)
+    {
+        switch (terrain)
+        {
+        case Terrain::OldRoad: return "旧道";
+        case Terrain::AshMistForest: return "森林";
+        default: return "街道";
+        }
+    }
+
     enum class NodeKind { Battle };
 
     struct SiteBonus
@@ -37,7 +49,8 @@ export namespace expedition
         NodeKind kind = NodeKind::Battle;
         int layer = 0; // 0始まりの区間階層。同階層への接続は禁止。
         std::vector<std::string> next;
-        std::string name, terrain; // 既存UIへ渡す表示文字列。
+        std::string name;
+        Terrain terrain = Terrain::PilgrimRoad; // 選択表示と背景が参照する共通の地形。
         RouteConditions route;
     };
 
@@ -129,7 +142,7 @@ export namespace expedition
         forest.rangeMultiplier = 0.8f;
 
         std::vector<MapNode> nodes;
-        nodes.push_back({"departure", NodeKind::Battle, 0, {}, "出発", "街道", {}});
+        nodes.push_back({"departure", NodeKind::Battle, 0, {}, "出発", Terrain::PilgrimRoad, {}});
         size_t previous = 0;
         constexpr int lastSection = 5;
         for (int section = 2; section <= lastSection; ++section)
@@ -138,15 +151,15 @@ export namespace expedition
             const auto suffix = std::to_string(section);
             // 既存の第2区間IDには数字を付けない。
             const std::string legacy = section == 2 ? "" : suffix;
-            const auto add = [&](const std::string& id, const char* name, const char* terrain, const RouteConditions& route) {
+            const auto add = [&](const std::string& id, const char* name, Terrain terrain, const RouteConditions& route) {
                 nodes.push_back({id, NodeKind::Battle, section - 1, {}, name, terrain, route});
                 for (size_t i = previous; i < first; ++i) nodes[i].next.push_back(id);
             };
-            add("safe" + legacy, "安全ルート", "街道", safe);
-            add("danger" + legacy, "危険ルート", "街道", danger);
+            add("safe" + legacy, "安全ルート", Terrain::PilgrimRoad, safe);
+            add("danger" + legacy, "危険ルート", Terrain::PilgrimRoad, danger);
             // 最終区間の探索報酬は防御のみ。
-            if (section < lastSection) add("old" + suffix, "忘れられた旧道", "旧道", oldRoad);
-            add("fog" + suffix, "灰霧の森", "森林", forest);
+            if (section < lastSection) add("old" + suffix, "忘れられた旧道", Terrain::OldRoad, oldRoad);
+            add("fog" + suffix, "灰霧の森", Terrain::AshMistForest, forest);
             previous = first;
         }
         return ExpeditionMap(std::move(nodes), "departure");

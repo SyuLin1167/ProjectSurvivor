@@ -5,6 +5,8 @@
 module Object.Map;
 
 import Scene.StageConfig;
+import Expedition.ExpeditionMap;
+import <random>;
 import Asset.Graph;
 import AppContext;
 import <array>;
@@ -53,20 +55,91 @@ namespace object
         }
     }
 
-    void Map::LoadTiles()
+    Map::Map(const stage::StageConfig& config, expedition::Terrain terrain)
+        : m_stageConfig(config)
+    {
+        using expedition::Terrain;
+        if (!config.alphaCombat) return;
+        const bool forest = terrain == Terrain::AshMistForest;
+        const bool pilgrim = terrain == Terrain::PilgrimRoad;
+        const std::string folder = forest ? "AshMistForest/" : "OldRoad/";
+        // 拡張子を除いた相対パスをキーにして、同名の7枠を地形間で共有しない。
+        const std::string tiles = pilgrim ? "pilgrimRoad/" : folder + "Tiles/";
+        for (size_t i = 0; i < tileNames.size(); ++i) m_tiles[i] = tiles + tileNames[i];
+        if (pilgrim) return;
+        if (forest) m_decorKeys = {"Moss", "Shrub", "DeadTree", "AshFir", "ForkedSnag"};
+        else m_decorKeys = {"DryGrass", "Rubble", "BrokenWall"};
+        for (auto& key : m_decorKeys) key = folder + "Decor/" + key;
+        PlaceDecorations(forest);
+    }
+
+    void Map::LoadTiles() const
     {
         auto& assets = AppCtx::AssetMgr();
         auto* graphs = assets.Fetch<asset::Graph>();
-        for (const auto* name : tileNames)
-        {
-            // 共有画像はLoadingSceneで初回だけ取得し、区間/Retryでは再利用する。
-            if (graphs->GetHandle(name) < 0)
-                assets.LoadAsync<asset::Graph>(name, "pilgrimRoad/" + std::string(name) + ".png");
-        }
+        const auto load = [&](const std::string& key) {
+            if (graphs->GetHandle(key) < 0) assets.LoadAsync<asset::Graph>(key, key + ".png");
+        };
+        for (const auto& key : m_tiles) load(key);
+        for (const auto& key : m_decorKeys) load(key);
     }
 
-    Map::Map(const stage::StageConfig& config)
-        : m_stageConfig(config) {}
+    void Map::PlaceDecorations(bool forest)
+    {
+        // 区間生成時に一度だけ配置。背景専用の固定シードで戦闘・ドロップの抽選と分離する。
+        std::mt19937 layout(forest ? 50302u : 50301u);
+        const auto pick = [&](int n) { return int(layout() % n); };
+        const int roadY = int(m_stageConfig.BaseCenter.y) / tileSize * tileSize;
+        const int width = int(m_stageConfig.WorldWidth), height = int(m_stageConfig.WorldHeight);
+        const auto place = [&](int x, int y, int slot) {
+            const int w = slot < 2 ? 32 : 64;
+            const int h = forest && slot >= 2 ? 96 : 32;
+            // 境界タイルを含む道幅と探索地点の周囲には枝先も入れない。
+            if (y < roadY + 112 && y + h > roadY - 112) return;
+            const auto overlaps = [&](float cx, float cy) {
+                return x < cx + 88 && x + w > cx - 88 && y < cy + 88 && y + h > cy - 88;
+            };
+            if (overlaps(2368.0f, m_stageConfig.useExplorationDistance520 ? 2568.0f : 2448.0f)) return;
+            if (m_stageConfig.splitEarlySites)
+                for (const auto& site : m_stageConfig.earlySites)
+                    if (overlaps(site.x, site.y)) return;
+            m_decorations.push_back({x, y, slot, pick(2) != 0});
+        };
+
+        for (int side : {-1, 1})
+        for (int depth = 112; depth < height; depth += 168)
+        {
+            const int top = side < 0 ? roadY - depth - 168 : roadY + depth;
+            if (top >= height || top + 168 <= 0) continue;
+            for (int x = -pick(240); x < width; x += 224 + pick(160))
+            {
+                // 苔・低木または枯れ草・瓦礫を散らし、道沿いには壁の断片を多めに残す。
+                const int count = 2 + pick(5);
+                for (int i = 0; i < count; ++i)
+                    place(x + pick(256), top + pick(136), pick(2));
+                if (!forest)
+                {
+                    if (pick(100) < (depth == 112 ? 76 : 32))
+                        place(x + pick(192), top + pick(136), 2);
+                    continue;
+                }
+                // Trees.csvの前後2列・左右反転・異なる樹種の組み合わせを木立単位で変える。
+                if (pick(100) < 21) continue;
+                const int origin = x + pick(74), columns = 2 + pick(4);
+                // 木立単位で奥行きをずらし、横方向に空白の帯が連ならないようにする。
+                const int groveY = top + (depth == 112 ? side * pick(44) : pick(113) - 56);
+                for (int i = 0; i < columns; ++i)
+                {
+                    const int tx = origin + i * 49 + pick(14);
+                    place(tx, groveY + pick(32), 2 + pick(3));
+                    if (pick(4) != 0) place(tx + 16 + pick(20), groveY + 36 + pick(37), 2 + pick(3));
+                }
+            }
+        }
+        std::stable_sort(m_decorations.begin(), m_decorations.end(),
+            [](const Decoration& a, const Decoration& b) { return a.y < b.y; });
+    }
+
     void Map::Init()
     {
         // 試作ではJSONのワールド寸法をそのまま使用し、グリッド数への丸めを避ける。
@@ -94,7 +167,7 @@ namespace object
             const int roadRow = int(m_stageConfig.BaseCenter.y) / tileSize;
             std::array<int, 7> handles{};
             auto* graphs = AppCtx::AssetMgr().Fetch<asset::Graph>();
-            for (size_t i = 0; i < tileNames.size(); ++i) handles[i] = graphs->GetHandle(tileNames[i]);
+            for (size_t i = 0; i < tileNames.size(); ++i) handles[i] = graphs->GetHandle(m_tiles[i]);
             const int previousMode = GetDrawMode();
             SetDrawMode(DX_DRAWMODE_NEAREST);
             for (int row = firstRow; row < lastRow; ++row)
@@ -107,6 +180,21 @@ namespace object
                 const int height = (std::min)(tileSize, int(m_stageConfig.WorldHeight) - y);
                 DrawRectGraph(screenX, screenY, 0, 0, width, height,
                     handles[TileIndex(column, row, roadRow)], FALSE);
+            }
+            // タイルと同じ整数オフセットを使う。画面外から張り出す枝と壁も含めて描く。
+            if (!m_decorations.empty())
+            {
+                std::array<int, 5> decor{};
+                for (size_t i = 0; i < m_decorKeys.size(); ++i) decor[i] = graphs->GetHandle(m_decorKeys[i]);
+                auto it = std::lower_bound(m_decorations.begin(), m_decorations.end(), int(offset.y) - 96,
+                    [](const Decoration& a, int y) { return a.y < y; });
+                for (; it != m_decorations.end() && it->y < endY; ++it)
+                {
+                    if (it->x + 64 <= int(offset.x) || it->x >= endX) continue;
+                    const int x = it->x - int(offset.x), y = it->y - int(offset.y);
+                    if (it->flip) DrawTurnGraph(x, y, decor[it->slot], TRUE);
+                    else DrawGraph(x, y, decor[it->slot], TRUE);
+                }
             }
             SetDrawMode(previousMode);
             return;
