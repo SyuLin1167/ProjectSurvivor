@@ -6,6 +6,7 @@ import <algorithm>;
 import GameSystem.FrameRate;
 import GameSystem.Camera;
 import Object.SpawnPosition;
+import Scene.StageConfig;
 import MyLib.Shape.Rect;
 
 namespace object
@@ -48,13 +49,13 @@ namespace object
                 // AABBは画面との重なりに使用。マップ内の完全包含は別条件として残す。
                 if (!spawnPosition::Outside(position, enemy, view)) return false;
                 const auto bounds = enemy.VisualBounds(position);
-                if (bounds.Left() < 0 || bounds.Top() < 0 ||
-                    bounds.Right() > worldSize.x || bounds.Bottom() > worldSize.y) return false;
+                if (bounds.Left() < 0 || bounds.Top() < stage::MinY ||
+                    bounds.Right() > worldSize.x || bounds.Bottom() > stage::MaxY || bounds.Bottom() > worldSize.y) return false;
             }
             // 描画サイズとColliderのサイズは別の設定なので、円の包含も保証する。
             const float radius = enemy.Radius;
-            if (position.x < radius || position.y < radius ||
-                position.x > worldSize.x - radius || position.y > worldSize.y - radius) return false;
+            if (position.x < radius || position.y < stage::MinY + radius ||
+                position.x > worldSize.x - radius || position.y > stage::MaxY - radius) return false;
             if (position.Distance(playerCenter) < spawnPosition::PlayerClearance) return false;
 
             const auto baseCenter = base.Center();

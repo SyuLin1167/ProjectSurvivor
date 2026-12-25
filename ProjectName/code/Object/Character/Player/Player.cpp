@@ -127,8 +127,8 @@ namespace object
         // 移動予定量だけを制限し、座標更新はColliderManager::Stepに一度だけ任せる。
         m_velocity.x = movement::BoundedDisplacement(m_pos.x, m_velocity.x,
             pData.size.x, m_stageConfig.WorldWidth);
-        m_velocity.y = movement::BoundedDisplacement(m_pos.y, m_velocity.y,
-            pData.size.y, m_stageConfig.WorldHeight);
+        m_velocity.y = movement::BoundedDisplacement(m_pos.y - stage::MinY, m_velocity.y,
+            pData.size.y, stage::MaxY - stage::MinY);
         ColMgr().GetCollider(id)->SetVelocity(m_velocity);
     }
 
