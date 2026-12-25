@@ -143,7 +143,7 @@ namespace object
     void Map::Init()
     {
         // 試作ではJSONのワールド寸法をそのまま使用し、グリッド数への丸めを避ける。
-        Camera::Instance().SetWorldSize({m_stageConfig.WorldWidth, m_stageConfig.WorldHeight});
+        Camera::Instance().SetWorldSize({m_stageConfig.WorldWidth, stage::MaxY}, stage::MinY);
     }
 
     void Map::Draw()
