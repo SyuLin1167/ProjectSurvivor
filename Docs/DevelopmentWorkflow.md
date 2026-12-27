@@ -7,7 +7,7 @@
 - [管理Project](https://github.com/users/SyuLin1167/projects/2)
 - [Issues](https://github.com/SyuLin1167/ProjectSurvivor/issues): 目的・範囲・完了条件・依存関係・検証結果・判断記録
 - PR: 差分・検証・レビュー。GitHubを進捗の共有元とし、チャットだけで完了扱いにしない。
-- [判断履歴](SpecificationDecisions.md) / [初期調査と計画](ProjectPlan.md)
+- 必要時に参照する資料　[判断履歴](SpecificationDecisions.md) / [初期調査と計画](ProjectPlan.md)
 
 ## ステータスと着手順
 
@@ -25,7 +25,7 @@ Ready から依存関係を満たすものを優先度順に選ぶ。管理担�
 
 ## 開発担当の標準手順
 
-1. [常時ルール](../AGENTS.md) とその参照文書、対象Issue、関連PR、Projectを読む。ブランチ/未コミット差分を確認し、他人の変更を上書きしない。
+1. [常時ルール](../AGENTS.md) とそこで作業内容に応じて指定された必読文書、対象Issue、関連PR、Projectを読む。ブランチ/未コミット差分を確認し、他人の変更を上書きしない。
 2. Issueに着手宣言（担当Work/ブランチ、範囲、再利用候補、検証予定）を残しIn Progressへ。人間のGitHubアカウントを勝手に担当者にしない。
 3. 最新mainからIssue単位のブランチ（例: issue/r2-00-docs）を作る。関連コードを調べ、既存基盤の再利用を優先。新しいクラスや抽象化は必要性と調査結果に基づいて選ぶ。
 4. 未確定事項が実装に影響するなら、選択肢・推奨・影響をIssueに記録し企画担当に確認する。回答までは依存部分をBlockedとし、独立した承認済み作業だけ継続する。

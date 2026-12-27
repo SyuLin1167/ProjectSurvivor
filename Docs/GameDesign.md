@@ -1,6 +1,6 @@
 # ProjectSurvivor 現行ゲーム仕様
 
-[Phase E5終了時の実装](https://github.com/SyuLin1167/ProjectSurvivor/tree/c20a7ac2dbda34b65ba81a5760230b8691f6bbbf) と配布設定を記録する。試作値の恒久採用や将来の仕様承認を意味しない。過去の承認範囲は [判断履歴](SpecificationDecisions.md)、更新順は [構造](Architecture.md) を参照。
+[Phase E5終了時の実装](https://github.com/SyuLin1167/ProjectSurvivor/tree/c20a7ac2dbda34b65ba81a5760230b8691f6bbbf) と配布設定を記録する。試作値の恒久採用や将来の仕様承認を意味しない。過去の承認範囲を確認する必要がある場合は [判断履歴](SpecificationDecisions.md)、更新順は [構造](Architecture.md) を参照。
 
 ## ゲームの軸
 

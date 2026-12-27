@@ -1,6 +1,6 @@
 # ProjectSurvivor 開発ルール
 
-作業前に [開発運用](Docs/DevelopmentWorkflow.md)、[現行仕様](Docs/GameDesign.md)、[判断履歴](Docs/SpecificationDecisions.md)、対象Issue・関連PRを読む。初期計画と各Phaseの試遊条件は当時の記録として扱う。
+作業前に [開発運用](Docs/DevelopmentWorkflow.md)、[現行仕様](Docs/GameDesign.md)、対象Issue・関連PRを読む。[判断履歴](Docs/SpecificationDecisions.md) は過去の承認範囲や仕様の経緯を確認する必要がある場合に限り参照する。初期計画と各Phaseの試遊条件は当時の記録として扱う。
 
 - Ready の範囲・依存・承認・完了条件を確認し、GitHub に着手を記録する。Issue単位のブランチとPRを使い、他者の変更を保護する。
 - 実装前に [記述・設計規約](Docs/CodingStandards.md) と [構造・更新順・所有権](Docs/Architecture.md) を読み、既存コードを調べる。2DGameSample 基盤を優先し、責務を段階的に分離する。整理の際は既存の操作・挙動・バランスを維持する。
