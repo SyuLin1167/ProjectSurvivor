@@ -43,9 +43,9 @@ export namespace scene
         void Init() override;
 
         /// <summary>
-        /// 更新処理
+        /// 事前判定、ゲーム更新、終了判定、継続時の回収・生成の順に処理する。
         /// </summary>
-        /// <returns>更新後の遷移要求。継続時は空のコマンド。</returns>
+        /// <returns>フレーム末尾の遷移要求。待機を含む遷移なしの場合はmonostate。</returns>
         SceneCmd Update() override;
 
         /// <summary>
@@ -72,6 +72,12 @@ export namespace scene
         /// @param world 検証済みのステージ設定。
         /// @param state 今回の遠征値。
         Play(const stage::StageConfig& world, expedition::ExpeditionState state);
+        /// <summary>成長の再適用を予約し、経路補正後の基礎射程を選択画面へ渡す。</summary>
+        /// <returns>呼び出し側が即時に返すか、生成後まで保留する選択画面の追加要求。</returns>
+        CmdPush RequestLevelUp();
+        /// <summary>オブジェクト更新後に終了を確定し、最終成功時のみ攻略記録を更新する。</summary>
+        /// <returns>終了時はシーン置換要求。後続の回収・生成へ進む場合だけnullopt。</returns>
+        std::optional<CmdReplace> CheckStageEnd();
         /// <summary>選択済みの成長倍率をPlayerと磁石へ反映する。初期化後と選択後に呼ぶ。</summary>
         void ApplyGrowth();
         expedition::ExpeditionState m_expedition;

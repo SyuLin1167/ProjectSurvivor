@@ -35,6 +35,13 @@ namespace scene
 {
     namespace
     {
+        /// <summary>通常中断とボス生成失敗からの復帰に同じ遷移先を使う。</summary>
+        /// <returns>フレーム末尾でタイトルを生成する置換要求。</returns>
+        CmdReplace ReturnToTitle()
+        {
+            return CmdReplace{ [] { return std::make_shared<Title>(); } };
+        }
+
         /// <summary>新規遠征の依頼を一度読み、読込境界で受注可能かを保証する。</summary>
         /// <param name="id">依頼選択またはRetryからのID。</param>
         /// <returns>検証済みの解放済み依頼。不正時はLoadingSceneの失敗処理へ伝播する。</returns>
@@ -187,50 +194,62 @@ namespace scene
         ui::DrawInterceptorBeam(start, end, BeamDuration - m_beamTime);
     }
 
+    CmdPush Play::RequestLevelUp()
+    {
+        // 選択中は能力を再計算せず、全選択を終えてPlayに戻ったときだけ反映する。
+        m_growthDirty = true;
+        return CmdPush{ [this] {
+            const float baseRange = m_player->BaseRange() * m_expedition.CurrentNode().route.rangeMultiplier;
+            return std::make_shared<LevelUp>(m_expedition.growth, baseRange);
+        } };
+    }
+
+    std::optional<CmdReplace> Play::CheckStageEnd()
+    {
+        // 同時成立時の優先順位（敗北、成功、中断）はStageStateだけが決める。
+        const auto end = m_stage.Advance(m_base->Center().x, m_base->Health(),
+            input::KeyStatus::CheckKey(keyType.R, ON_PRESS), m_boss && m_boss->Defeated());
+        if (end == StageEnd::None) return std::nullopt;
+        if (end == StageEnd::Aborted) return ReturnToTitle();
+
+        if (end == StageEnd::Success)
+        {
+            // 中継では攻略記録に触れず、現在の区間終了値だけを引き継ぐ。
+            if (!m_expedition.IsFinalSection())
+                return CmdReplace{ [state = Snapshot()] { return std::make_shared<Relay>(state); } };
+
+            // 最終成功だけ記録する。保存失敗時もResultで再保存を案内する。
+            AppCtx::Campaign().RecordClear(m_expedition.quest.id);
+        }
+
+        // 最終成功と敗北は旧Playの破棄後も使える値を渡す。
+        return CmdReplace{ [result = m_stage.ResultValue(), state = Snapshot()] {
+            return std::make_shared<Result>(result, state);
+        } };
+    }
+
     SceneCmd Play::Update()
     {
-        // 結果確定後に再度Updateが呼ばれても、攻撃・移動・遷移を繰り返さない。
+        // 事前判定。待機は遷移なしでこのフレームを終了し、保留中の選択よりも優先する。
         if (m_stage.Finished()) return std::monostate{};
-        // 出現不能を戦闘や無期限待機へ紛れ込ませず、操作可能なTitle復帰を残す。
         if (m_boss && m_boss->Failed())
         {
-            if (input::KeyStatus::CheckKey(keyType.R, ON_PRESS))
-                return CmdReplace{ [] { return std::make_shared<Title>(); } };
+            if (input::KeyStatus::CheckKey(keyType.R, ON_PRESS)) return ReturnToTitle();
             return std::monostate{};
         }
-        // 複数レベルの未選択分はシミュレーションを挟まず順番に選ぶ。
-        if (m_expedition.growth.Pending() > 0)
-        {
-            m_growthDirty = true;
-            return CmdPush{ [this] { return std::make_shared<LevelUp>(m_expedition.growth, m_player->BaseRange() * m_expedition.CurrentNode().route.rangeMultiplier); } };
-        }
-        if (m_growthDirty)
-        {
-            ApplyGrowth();
-        }
+
+        // 前フレームからの保留は即時に返し、連続選択の間にゲーム時間を進めない。
+        if (m_expedition.growth.Pending() > 0) return RequestLevelUp();
+        if (m_growthDirty) ApplyGrowth();
+
         // プレイヤー更新前に迎撃。撃破位置だけを保持し、敵への参照を残さない。
         const auto intercepted = UpdateInterceptor();
         m_objManager->Update();
 
-        // Stepの接触被害とLateUpdateがすべて反映された後に判定する。
-        const auto end = m_stage.Advance(m_base->Center().x, m_base->Health(),
-            input::KeyStatus::CheckKey(keyType.R, ON_PRESS), m_boss && m_boss->Defeated());
-        if (end == StageEnd::Success && !m_expedition.IsFinalSection())
-            return CmdReplace{ [state = Snapshot()] {
-                return std::make_shared<Relay>(state);
-            } };
-        if (end == StageEnd::Success || end == StageEnd::Defeat)
-        {
-            // 中継への分岐を通過した最終成功だけ記録する。失敗時も結果画面は表示し再保存を案内する。
-            if (end == StageEnd::Success) AppCtx::Campaign().RecordClear(m_expedition.quest.id);
-            return CmdReplace{ [result = m_stage.ResultValue(), state = Snapshot()] {
-                return std::make_shared<Result>(result, state);
-            } };
-        }
-        if (end == StageEnd::Aborted)
-            return CmdReplace{ []() { return std::make_shared<Title>(); } };
-        // 終了と期限が同フレームなら上の遷移が優先。Stepの走査中には追加しない。
-        // 勝敗判定後にだけ回収・生成を許す。新しい品は次の更新から拾える。
+        // 接触被害とLateUpdateを反映してから判定し、終了時は回収・生成を行わない。
+        if (auto transition = CheckStageEnd()) return std::move(*transition);
+
+        // 継続時は既存分を先に回収し、このフレームの撃破報酬は次回から拾えるようにする。
         if (m_drops)
         {
             m_drops->Collect(FrameRate::GetDeltaTime(), *m_player, *m_base);
@@ -244,13 +263,11 @@ namespace scene
         if (intercepted) reward(*intercepted);
         for (const auto& position : m_player->TakeKillPositions()) reward(position);
         m_expedition.growth.AddExperience(m_experience.TakeExperience());
-        SceneCmd next;
-        if (m_expedition.growth.Pending() > 0)
-        {
-            m_growthDirty = true;
-            next = CmdPush{ [this] { return std::make_shared<LevelUp>(m_expedition.growth, m_player->BaseRange() * m_expedition.CurrentNode().route.rangeMultiplier); } };
-        }
-        // Pushはフレーム終端に適用する。既に進めた移動と生成時計のdtを一致させる。
+
+        // 新たな選択は予約のみ。移動に使った同じdtで探索と生成まで処理してから返す。
+        SceneCmd next = std::monostate{};
+        if (m_expedition.growth.Pending() > 0) next = RequestLevelUp();
+
         m_base->CheckPickup(m_player->Center(), m_player->pData.size);
         if (m_boss && m_base->Center().x >= m_base->EndX())
         {
@@ -258,6 +275,7 @@ namespace scene
             m_boss->Start(*m_objManager, *m_base, m_player->Center(), Camera::Instance().VisibleRect());
             if (m_boss->Failed())
             {
+                // 生成失敗時は予約したPushを返さず、次回からRによる復帰だけを受け付ける。
                 ErrorLogFmtAdd("Boss spawn failed: no safe offscreen candidate within approach time. R returns to Title.");
                 return std::monostate{};
             }
