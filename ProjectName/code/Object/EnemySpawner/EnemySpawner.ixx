@@ -40,7 +40,70 @@ export namespace object
             double periodScale, groupStart;
             int groupSize, openingLimit, middleLimit;
         };
-        Wave wave{1, 45, 2, 6, 8};
+        static constexpr double MinimumInterval = 1.0 / 120; // 秒。120fpsでの1フレーム。
+        static constexpr double SectionSeconds = 60; // 通常区間の基準秒数。
+        static constexpr int MaxPoolSize = 20; // 既存の画面外モードで許可済みの最大枠数。
+        // 項目を持たない旧JSON専用。明示された配列の欠落・誤記をこの値で補わない。
+        static constexpr std::array<Wave, 5> legacyWaves{{
+            {1.00, 45, 2, 6,  8},
+            {0.96, 44, 2, 7,  9},
+            {0.92, 43, 2, 8, 10},
+            {0.88, 42, 2, 9, 10},
+            {0.84, 41, 2, 10, 11}
+        }};
+        Wave wave = legacyWaves.front();
+
+        /// <summary>数値型を変換前に確認し、真偽値や整数の桁あふれを拒否する。</summary>
+        /// <param name="data">生成設定または区間行。</param>
+        /// <param name="key">個数を表す必須キー。</param>
+        /// <param name="maximum">既存の個数上限。</param>
+        /// <returns>1以上かつ上限以内の整数。</returns>
+        static int ReadCount(const json& data, const std::string& key, int maximum)
+        {
+            const auto& value = file::jsonValue::Member(data, key);
+            if (!value.is_number_integer() || value < 1 || value > maximum)
+                throw std::runtime_error("EnemySpawnConfig: invalid integer " + key);
+            return value.get<int>();
+        }
+
+        /// <summary>全区間を読み込み時に検査し、今回使う行だけを値で保持する。</summary>
+        /// <param name="data">基本生成設定。</param>
+        /// <param name="section">1始まりの現在区間。</param>
+        /// <param name="count">マップの総区間数。</param>
+        /// <returns>検証済みの当該区間設定。</returns>
+        static Wave ReadWave(const json& data, int section, int count)
+        {
+            if (section < 1 || section > count)
+                throw std::runtime_error("EnemySpawnConfig: invalid section");
+            if (!data.contains("sectionWaves"))
+            {
+                if (size_t(count) != legacyWaves.size())
+                    throw std::runtime_error("EnemySpawnConfig: sectionWaves required for this map");
+                return legacyWaves[section - 1];
+            }
+            const auto& rows = data.at("sectionWaves");
+            if (!rows.is_array() || rows.size() != size_t(count))
+                throw std::runtime_error("EnemySpawnConfig: sectionWaves must match map section count");
+            Wave selected{};
+            for (int i = 0; i < count; ++i)
+            {
+                const auto& row = rows.at(i);
+                // 必須5項目をすべて読むため、余分なキーと綴り違いの両方を検出できる。
+                if (!row.is_object() || row.size() != 5 || !file::jsonValue::Member(row, "periodScale").is_number() ||
+                    !file::jsonValue::Member(row, "groupStart").is_number())
+                    throw std::runtime_error("EnemySpawnConfig: invalid sectionWaves row " + std::to_string(i + 1));
+                const Wave current{file::jsonValue::Read<double>(row, "periodScale"),
+                    file::jsonValue::Read<double>(row, "groupStart"), ReadCount(row, "groupSize", 2),
+                    ReadCount(row, "openingLimit", MaxPoolSize), ReadCount(row, "middleLimit", MaxPoolSize)};
+                // 既存の最短・最長基礎周期で、120fpsの1フレーム未満や通常区間を超す周期を拒否する。
+                if (!std::isfinite(current.periodScale) || current.periodScale * 1.5 < MinimumInterval ||
+                    current.periodScale * 2.9 > SectionSeconds || !std::isfinite(current.groupStart) ||
+                    current.groupStart < 0 || current.groupStart > SectionSeconds || current.openingLimit > current.middleLimit)
+                    throw std::runtime_error("EnemySpawnConfig: invalid sectionWaves values at " + std::to_string(i + 1));
+                if (i + 1 == section) selected = current;
+            }
+            return selected;
+        }
         /// <summary>段階ごとの生存上限を返す。</summary>
         /// <param name="time">予約期限のゲーム秒。</param>
         /// <returns>画面外モードは区間別前半→中盤→経路上限、旧比較は固定上限。</returns>
@@ -61,6 +124,13 @@ export namespace object
         /// <summary>有限値・整数上限と承認範囲を確認する。</summary>
         void Validate() const
         {
+            // 経路の倍率を含む最終周期も、予約を作る前に確認する。
+            for (double time : {0.0, 20.0, 40.0, 45.0})
+            {
+                const double seconds = IntervalAt(time);
+                if (!std::isfinite(seconds) || seconds < MinimumInterval || seconds > SectionSeconds)
+                    throw std::runtime_error("EnemySpawnConfig: invalid resolved interval");
+            }
             // 読込時だけ検証する。補正して比較条件を変えず、原因の項目を通知する。
             if (!std::isfinite(interval) || interval < 3 || interval > 6)
                 throw std::runtime_error("EnemySpawnConfig: interval must be 3..6 seconds");
@@ -70,7 +140,7 @@ export namespace object
                 throw std::runtime_error("EnemySpawnConfig: distance must be 384..640 units");
             if (offscreen)
             {
-                if (limit != 10 && limit != 12 && limit != 20) throw std::runtime_error("Offscreen mode requires limit 10, 12 or 20");
+                if (limit != 10 && limit != 12 && limit != MaxPoolSize) throw std::runtime_error("Offscreen mode requires limit 10, 12 or 20");
                 if (stagedIntervals || stagedCount || healthOverride)
                     throw std::runtime_error("Offscreen mode cannot mix comparison presets");
                 return;
@@ -104,7 +174,9 @@ export namespace object
         /// <returns>次回予約の秒数。画面外は20/45秒で2.5（緩和時2.9）→2→1.5秒。旧候補は20/40秒で3/2.5秒。</returns>
         double IntervalAt(double time) const
         {
-            return BaseIntervalAt(time) * wave.periodScale * intervalMultiplier;
+            // classic比較には区間倍率を適用しない。経路倍率の適用位置は両モードで共通。
+            const double scale = offscreen ? wave.periodScale : 1.0;
+            return BaseIntervalAt(time) * scale * intervalMultiplier;
         }
         double BaseIntervalAt(double time) const
         {
@@ -122,14 +194,24 @@ export namespace object
         }
         /// <summary>新規Play開始時にJSONを検証して読み込む。</summary>
         /// <param name="data">出現設定オブジェクト。</param>
+        /// <param name="section">今回の区間番号。単体読込では先頭を使用する。</param>
+        /// <param name="sectionCount">遠征マップの区間数。単体読込では従来の5区間。</param>
         /// <returns>承認範囲内の出現設定。</returns>
-        static EnemySpawnConfig FromJson(const json& data)
+        static EnemySpawnConfig FromJson(const json& data, int section = 1, int sectionCount = int(legacyWaves.size()))
         {
-            // 小数の上限が整数変換で切り捨てられないよう、変換前に型を確認する。
-            if (!file::jsonValue::Member(data, "limit").is_number_integer()) throw std::runtime_error("EnemySpawnConfig: limit must be integer");
-            // 必須項目を型付きで読み込む。欠落や型不一致は共通ヘルパーが項目名付きで通知する。
+            for (const auto& entry : data.items())
+            {
+                const auto& key = entry.key();
+                if (key != "interval" && key != "firstDelay" && key != "distance" && key != "limit" &&
+                    key != "mode" && key != "balanceSet" && key != "candidate" && key != "sectionWaves")
+                    throw std::runtime_error("EnemySpawnConfig: unknown key " + key);
+            }
+            for (const auto key : {"interval", "firstDelay", "distance"})
+                if (!file::jsonValue::Member(data, key).is_number())
+                    throw std::runtime_error(std::string("EnemySpawnConfig: expected number ") + key);
             EnemySpawnConfig c{file::jsonValue::Read<double>(data, "interval"), file::jsonValue::Read<double>(data, "firstDelay"),
-                file::jsonValue::Read<float>(data, "distance"), file::jsonValue::Read<int>(data, "limit")};
+                file::jsonValue::Read<float>(data, "distance"), ReadCount(data, "limit", MaxPoolSize)};
+            c.wave = ReadWave(data, section, sectionCount);
             const auto mode = file::jsonValue::ReadOr(data, "mode", std::string("classic"));
             if (mode != "classic" && mode != "offscreen") throw std::runtime_error("EnemySpawnConfig: unknown mode");
             c.offscreen = mode == "offscreen";
@@ -137,19 +219,31 @@ export namespace object
             const auto selected = file::jsonValue::ReadOr(data, "balanceSet", std::string("baseline"));
             if (selected != "baseline" && selected != "candidate")
                 throw std::runtime_error("EnemySpawnConfig: unknown balanceSet");
-            if (selected == "candidate")
+            if (selected == "candidate" || data.contains("candidate"))
             {
                 const auto& candidate = file::jsonValue::Member(data, "candidate");
-                c.healthOverride = file::jsonValue::Read<float>(candidate, "health");
-                c.stagedIntervals = file::jsonValue::Read<bool>(candidate, "stagedIntervals");
-                c.randomDirections = file::jsonValue::Read<bool>(candidate, "randomDirections");
-                c.stagedCount = file::jsonValue::ReadOr(candidate, "stagedCount", false);
+                if (!candidate.is_object()) throw std::runtime_error("EnemySpawnConfig: invalid candidate");
+                for (const auto& entry : candidate.items())
+                {
+                    const auto& key = entry.key();
+                    if (key != "health" && key != "seed" && key != "randomDirections" &&
+                        key != "stagedIntervals" && key != "stagedCount")
+                        throw std::runtime_error("EnemySpawnConfig: unknown candidate key " + key);
+                }
+                // 未選択でも明示された比較設定を検査し、通常モードには混ぜない。
+                EnemySpawnConfig unused;
+                auto& comparison = selected == "candidate" ? c : unused;
+                comparison.healthOverride = file::jsonValue::Read<float>(candidate, "health");
+                comparison.stagedIntervals = file::jsonValue::Read<bool>(candidate, "stagedIntervals");
+                comparison.randomDirections = file::jsonValue::Read<bool>(candidate, "randomDirections");
+                comparison.stagedCount = file::jsonValue::ReadOr(candidate, "stagedCount", false);
                 // 負数・小数・32bitを超える種は、切り捨てず開始前に拒否する。
                 const auto& seedValue = file::jsonValue::Member(candidate, "seed");
                 const auto seedNumber = file::jsonValue::Convert<double>(seedValue, "candidate.seed");
                 if (!seedValue.is_number_integer() || seedNumber < 0 || seedNumber > 4294967295.0)
                     throw std::runtime_error("EnemySpawnConfig: seed must be uint32");
-                c.seed = file::jsonValue::Convert<uint32_t>(seedValue, "candidate.seed");
+                comparison.seed = file::jsonValue::Convert<uint32_t>(seedValue, "candidate.seed");
+                if (selected != "candidate") unused.Validate();
             }
             // 全項目が承認範囲内であることを確認してから、利用側へ返す。
             c.Validate();

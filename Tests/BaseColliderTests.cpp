@@ -1565,6 +1565,92 @@ void VerifyHudAndPlayerContact()
     std::cout << "PASS: HUD values, threshold, direction; player/base contact at 30/60/120fps\n";
 }
 
+/// <summary>配布値と旧形式の予約条件を全区間で比較し、変更・異常系はテスト用コピーで確認する。</summary>
+/// <param name="source">配布用の基本生成設定。</param>
+void VerifySectionWaves(const json& source)
+{
+    auto& io = gameSystem::AppCtx::FileSystem().jsonIO;
+    auto legacy = source;
+    require(legacy.erase("sectionWaves") == 1, "Shipped spawn data includes the wave table");
+    constexpr double scales[]{1.00, 0.96, 0.92, 0.88, 0.84};
+    constexpr int middle[]{8, 9, 10, 10, 11};
+    for (const auto file : {"Pilgrim.json", "Cargo.json"})
+    {
+        const auto questData = io.Load(std::filesystem::path("ProjectName/resources/data/Quests") / file);
+        expedition::ExpeditionState state(quest::QuestConfig::FromJson(questData), progression::Config{});
+        require(state.SectionCount() == 5, "Approved five-section map");
+        for (int i = 0; i < 5; ++i)
+        {
+            if (i) state.Advance(state.CurrentNode().next.at(1)); // 危険ルートの終盤上限は12。
+            const auto config = state.BuildSpawnConfig(source, true);
+            const auto old = state.BuildSpawnConfig(legacy, true);
+            const double start = 45 - i;
+            for (double due : {0.0, 19.999, 20.0, start - 0.001, start, 44.999, 45.0, 60.0})
+            {
+                double period = 1.5;
+                int cap = 12;
+                if (due < 20) { period = i == 0 ? 2.9 : 2.5; cap = 6 + i; }
+                else if (due < 45) { period = 2; cap = middle[i]; }
+                require(config.firstDelay == 3 && config.IntervalAt(due) == period * scales[i] &&
+                    config.CountAt(due) == (due >= start ? 2 : 1) && config.LimitAt(due) == cap &&
+                    config.PoolCapacity() == 12, "Shipped section matches pre-migration timing and limits");
+                require(old.IntervalAt(due) == config.IntervalAt(due) && old.CountAt(due) == config.CountAt(due) &&
+                    old.LimitAt(due) == config.LimitAt(due), "Omitted wave table preserves legacy values");
+            }
+        }
+    }
+
+    expedition::ExpeditionState state(quest::QuestConfig::FromJson(
+        io.Load("ProjectName/resources/data/Quests/Pilgrim.json")), progression::Config{});
+    // 未到達の最終行も最初の区間開始時に拒否する。
+    const auto reject = [&](const json& data) {
+        bool rejected = false;
+        try { (void)state.BuildSpawnConfig(data, true); }
+        catch (const std::exception&) { rejected = true; }
+        require(rejected, "Invalid explicit spawn data must not fall back");
+    };
+    auto invalid = source;
+    invalid["sectionWaves"] = nullptr;
+    reject(invalid);
+    invalid = source;
+    invalid["sectionWaves"].erase(4);
+    reject(invalid);
+    invalid = source;
+    invalid["sectionWave"] = json::array();
+    reject(invalid);
+    invalid = source;
+    invalid["sectionWaves"][4].erase("periodScale");
+    reject(invalid);
+    for (const auto& patch : {json{{"periodScale", 0}}, json{{"periodScale", true}},
+        json{{"periodScale", (std::numeric_limits<double>::infinity)()}}, json{{"groupStart", -1}},
+        json{{"groupStart", 61}}, json{{"groupSize", 1.5}}, json{{"groupSize", 3}},
+        json{{"openingLimit", 12}}, json{{"middleLimit", 21}}, json{{"middleLimit", 10.5}},
+        json{{"openingLimit", 0}}, json{{"openingLimt", 1}}})
+    {
+        invalid = source;
+        invalid["sectionWaves"][4].update(patch);
+        reject(invalid);
+    }
+    // 同じ実行ファイルで書き出した別ファイルを読み直す。配布データを編集しない。
+    auto changed = source;
+    changed["sectionWaves"][1] = {{"periodScale", 0.75}, {"groupStart", 30}, {"groupSize", 2},
+        {"openingLimit", 4}, {"middleLimit", 5}};
+    const auto path = std::filesystem::absolute(".verification/section-waves.json");
+    io.Write(path, changed);
+    state.Advance("old2");
+    const auto adjusted = state.BuildSpawnConfig(io.Load(path), true);
+    require(adjusted.IntervalAt(0) == 2.5 * 0.75 * 0.85 && adjusted.CountAt(29.999) == 1 &&
+        adjusted.CountAt(30) == 2 && adjusted.LimitAt(0) == 4 && adjusted.LimitAt(20) == 5 &&
+        adjusted.LimitAt(45) == 12, "Edited wave resolves once with old road multiplier");
+    state.Advance("safe3");
+    state.Advance("safe4");
+    state.Advance("safe5");
+    const auto safe = state.BuildSpawnConfig(source, true);
+    require(safe.IntervalAt(20) == 2 * 0.84 && safe.LimitAt(20) == 10 && safe.PoolCapacity() == 10,
+        "Safe route clamps middle cap to pool and removes old road multiplier");
+    std::cout << "PASS: section waves, both quests, legacy, invalid data and edited copy\n";
+}
+
 /// <summary>描画なしで画面外条件・上限到達・探索時の供給・占有寿命を実生成経路で検証する。</summary>
 void VerifyOffscreenSpawning()
 {
@@ -1572,6 +1658,7 @@ void VerifyOffscreenSpawning()
     auto& files = gameSystem::AppCtx::FileSystem();
     const auto source = files.jsonIO.Load("ProjectName/resources/data/EnemySpawnConfig.json");
     const auto questData = files.jsonIO.Load("ProjectName/resources/data/Quests/Pilgrim.json");
+    VerifySectionWaves(source);
     const auto shipped = quest::QuestConfig::FromJson(questData).BuildSpawnConfig(source);
     // 区間境界の直前・一致時で値を検証する。予約済み時刻は生成時計が保持する。
     for (double time : {0.0, 19.999, 20.0, 44.999, 45.0, 60.0})

@@ -15,7 +15,47 @@ Play → Result（最終成功・敗北） / Title（中断・生成失敗から
 
 [Play](../ProjectName/code/Scene/Play/Play.cpp) の Start は依頼解禁を確認し成長を新設、Continue は遠征状態を受け取る。Phase1Config は現役の世界設定。alphaCombat は敵構成・画像・戦利品にも影響する。登録後の Init はオブジェクト初期化、成長適用、カメラ更新、時間リセットの順。
 
-[QuestConfig](../ProjectName/code/Quest/QuestConfig.ixx) が基本生成設定に依頼差分を適用し、[ExpeditionState](../ProjectName/code/Expedition/ExpeditionState.ixx) が画面外生成の区間表・経路上限と経路倍率を反映する。Play は序盤緩和を第1区間に限定する。[EnemySpawner](../ProjectName/code/Object/EnemySpawner/EnemySpawner.ixx) は予約時刻で時間帯の上限を適用する。敵種の巡回順と能力は別の入力である。
+## 敵生成設定の解決
+
+Play の CreateSpawner が区間開始時に [EnemySpawnConfig.json](../ProjectName/resources/data/EnemySpawnConfig.json) と [EnemyConfig.json](../ProjectName/resources/data/EnemyConfig.json) を既存の JsonIO で読む。生成器は解決済みの値だけを保持し、更新中にファイルを参照しない。
+
+1. [EnemySpawnConfig](../ProjectName/code/Object/EnemySpawner/EnemySpawner.ixx) が基本値と全区間の行を検査し、現在区間の行を取り出す。依頼で隠れる入力も先に検査する。
+2. [QuestConfig](../ProjectName/code/Quest/QuestConfig.ixx) が出発時の [Pilgrim](../ProjectName/resources/data/Quests/Pilgrim.json) または [Cargo](../ProjectName/resources/data/Quests/Cargo.json) の enemySpawn を反映する。mode、interval は省略時に継承。offscreen 指定時は旧比較設定を解除し、limit は指定値または12。両依頼とも offscreen・12体。敵種順は enemyRosters、個体性能と外見は EnemyConfig と alphaTypes が担当する。
+3. offscreen のときだけ sectionWaves の行を周期・生成数・段階上限に使う。[ExpeditionState](../ProjectName/code/Expedition/ExpeditionState.ixx) は [Phase1Config](../ProjectName/resources/data/Phase1Config.json) の relaxedOpening（省略時 true）を第1区間に限定する。序盤緩和と段階時刻は全依頼で共通のため、別の区間設定を増やさない。
+4. [現在ノード](../ProjectName/code/Expedition/ExpeditionMap.ixx) が画面外生成の最終上限を指定した場合は置換する（安全10、危険12）。次回周期は基礎秒数 × 区間倍率 × 経路倍率（旧道0.85、通常1）。経路倍率は classic にも一度だけ掛ける。初回待機には掛けない。
+5. 補正後の周期・上限を再検査し、EnemySpawner が offscreen では最終上限と同じ枠数、classic では12枠を確保する。生成時は予約期限で時間帯を選ぶ。境界通過で予約は取り直さず、上限・安全候補・空き枠で生成できない分は蓄積しない。
+
+### 基本ファイルの項目
+
+|項目|単位・許容値|配布値と省略時の扱い|
+|---|---|---|
+|interval|3～6秒。classic 固定周期|必須、4。offscreen では段階周期を使用|
+|firstDelay / distance|初回2～5秒 / 固定距離または円環内半径384～640u|必須、3 / 480|
+|limit|整数。classic 6～12、offscreen 10・12・20|必須、基本8。20は既存の対応範囲|
+|mode / balanceSet|classic または offscreen / baseline または candidate|省略時 classic / baseline|
+|candidate|旧比較用。health は20または30HP、stagedIntervals・randomDirections は真偽、seed は符号なし32ビット整数、stagedCount は真偽で省略時 false|選択時必須。配布は20・true・true・1901・false。stagedCount 有効時は従来のC1条件に限定|
+|sectionWaves|マップ順の配列。全行必須。未対応キー、欠落、null、型違いは拒否|配列自体がない旧形式のみ下記5行を使用|
+
+### 区間別の設定例と旧形式の既定値
+
+|区間|periodScale（倍率）|groupStart（秒）|groupSize（体）|openingLimit（体）|middleLimit（体）|
+|---|---:|---:|---:|---:|---:|
+|1|1.00|45|2|6|8|
+|2|0.96|44|2|7|9|
+|3|0.92|43|2|8|10|
+|4|0.88|42|2|9|10|
+|5|0.84|41|2|10|11|
+
+第2区間の1行は次の形式。変更は同区間を使う全依頼の次回読込から有効になる。
+
+~~~json
+{ "periodScale": 0.96, "groupStart": 44, "groupSize": 2, "openingLimit": 7, "middleLimit": 9 }
+~~~
+
+- 20秒未満は2.5秒（緩和中2.9秒）、20秒以上45秒未満は2秒、以降1.5秒。周期倍率は有限で、基礎周期1.5～2.9秒に掛けた値と経路補正後の周期が1/120秒～60秒に収まること。これは120fpsの1フレームと通常区間長を基準にした入力検査で、値の丸めは行わない。
+- groupStart は有限な0～60秒。期限が到達する前は1体、以後は groupSize（整数1～2体）まで。段階上限の切替とは独立する。
+- 序盤・中盤上限は整数で 1 ≤ openingLimit ≤ middleLimit ≤ 20。実際は最終上限との小さい方を使う。第5区間の安全ルートなら中盤11体の指定でも10体まで。45秒以降は最終上限のみ。
+- 今後依頼別に変える場合は QuestConfig で対象行の選択・差分検査を行い、同じ経路解決へ渡す。敵能力補正も別途、個体設定の解決時に検討する。現時点で依頼別の区間表や能力補正キーは追加していない。
 
 ## Play の1フレーム
 

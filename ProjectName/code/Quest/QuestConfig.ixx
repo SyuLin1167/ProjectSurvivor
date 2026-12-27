@@ -28,22 +28,29 @@ export namespace quest
 
         /// <summary>許可したモード・上限・基本間隔を重ね、最終設定を検証する。</summary>
         /// <param name="base">基本のEnemySpawnConfig JSON。</param>
-        /// <returns>EnemySpawnerに渡せる生成設定。</returns>
-        object::EnemySpawnConfig BuildSpawnConfig(const nlohmann::json& base) const
+        /// <param name="section">マップ上の現在区間。依頼単体での確認時は先頭区間。</param>
+        /// <returns>経路補正前の生成設定。</returns>
+        object::EnemySpawnConfig BuildSpawnConfig(const nlohmann::json& base, int section = 1) const
         {
-            auto merged = base;
+            // 依頼で上書きされる基本項目の誤りも、上書き前に検出する。
+            auto config = object::EnemySpawnConfig::FromJson(base, section, expedition::DefaultMap().SectionCount());
             if (spawnMode)
             {
-                merged["mode"] = *spawnMode;
-                if (*spawnMode == "offscreen")
+                config.offscreen = *spawnMode == "offscreen";
+                if (config.offscreen)
                 {
-                    // 旧C1の段階数・周期は新密度と混在させず、基本JSON自体は復帰用に残す。
-                    merged["balanceSet"] = "baseline";
-                    merged["limit"] = spawnLimit.value_or(12);
+                    // 旧比較セットを解除し、従来のbaselineと同じ状態に戻す。
+                    config.healthOverride.reset();
+                    config.stagedIntervals = false;
+                    config.randomDirections = false;
+                    config.stagedCount = false;
+                    config.seed = object::EnemySpawnConfig{}.seed;
+                    config.limit = spawnLimit.value_or(12);
                 }
             }
-            if (spawnInterval) merged["interval"] = *spawnInterval;
-            return object::EnemySpawnConfig::FromJson(merged);
+            if (spawnInterval) config.interval = *spawnInterval;
+            config.Validate();
+            return config;
         }
 
         /// <summary>必須型・範囲と対応目的地を検証する。</summary>
@@ -75,10 +82,11 @@ export namespace quest
                 [](const auto& value) { return value == "classic" || value == "offscreen"; }, "must be classic or offscreen");
             if (spawn.contains("limit"))
             {
-                if (!file::jsonValue::Member(spawn, "limit").is_number_integer() || c.spawnMode != "offscreen")
+                if (c.spawnMode != "offscreen")
                     throw std::runtime_error("QuestConfig: limit requires offscreen mode");
-                c.spawnLimit = jv::Read<int>(spawn, "limit",
-                    [](int value) { return value == 10 || value == 12 || value == 20; }, "must be 10, 12 or 20");
+                c.spawnLimit = object::EnemySpawnConfig::ReadCount(spawn, "limit", object::EnemySpawnConfig::MaxPoolSize);
+                if (*c.spawnLimit != 10 && *c.spawnLimit != 12 && *c.spawnLimit != object::EnemySpawnConfig::MaxPoolSize)
+                    throw std::runtime_error("QuestConfig: limit must be 10, 12 or 20");
             }
             c.requiredClear = jv::ReadOptional<std::string>(data, "requiredClear", jv::NonEmpty, "must not be empty");
             if (c.requiredClear && *c.requiredClear == c.id)
