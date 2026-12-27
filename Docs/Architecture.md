@@ -1,6 +1,6 @@
 # システム構造・更新順・所有権
 
-E5 終了時点（c20a7ac）の構造に R3-02 の描画分離を反映。根拠は [R1 調査 #141](https://github.com/SyuLin1167/ProjectSurvivor/issues/141)。段階的な分離後も以下の観測可能な順序を維持する。提案中のクラスを現存するものとして扱わない。
+E5 終了時点（c20a7ac）の構造に R3-02 の描画分離と R3-03 の遷移整理を反映。根拠は [R1 調査 #141](https://github.com/SyuLin1167/ProjectSurvivor/issues/141)。段階的な分離後も以下の観測可能な順序を維持する。提案中のクラスを現存するものとして扱わない。
 
 ## シーンと設定
 
@@ -19,10 +19,12 @@ Play → Result（最終成功・敗北） / Title（中断・生成失敗から
 
 ## Play の1フレーム
 
-1. 終了済みなら待機。ボス生成失敗中は R 復帰だけを扱う。選択保留があれば即 Push を返し、全選択後の復帰時に成長を再適用する。
+Play::Update が呼び出し順とコマンドを返す時点を決める。事前判定での return std::monostate{} は遷移せずに今回の更新を終える。CheckStageEnd は終了確定時に CmdReplace を返し、std::nullopt のときだけ後続の回収・生成へ進む。
+
+1. 終了済みなら待機。ボス生成失敗中は R 復帰だけを扱う。前回からの選択保留があれば RequestLevelUp の CmdPush を即座に返す。選択間でシミュレーションを進めず、全選択後の復帰でだけ ApplyGrowth が再適用フラグを消費する。
 2. 迎撃を先に処理し、撃破位置を値で保持する。[ObjectManager](../ProjectName/code/Object/ObjectManager/ObjectManager.cpp) は [タグ順](../ProjectName/code/Object/GameObject/ObjectTag.ixx) に各対象のコンポーネント → 本体を更新し、全体の衝突 Step → LateUpdate → カメラ → DEAD 除去 → 保留登録・初期化へ進む。
-3. [StageState](../ProjectName/code/Scene/Play/StageState.ixx) は接触被害反映後に敗北 → 成功 → 中断の優先順で判定する。終了なら後続を飛ばす。最終成功時だけ攻略記録を更新する。
-4. 既存の戦利品と経験値を回収し、迎撃、プレイヤーの順で撃破報酬を追加する。新規分は次回から回収できる。経験値反映後の選択は予約に留め、探索拾得と生成時計を同じフレームまで進める。
+3. [StageState](../ProjectName/code/Scene/Play/StageState.ixx) は接触被害反映後に敗北 → 成功 → 中断の優先順で判定する。CheckStageEnd は非最終成功を Relay、中断を Title、最終成功と敗北を Result に振り分ける。最終成功時だけ Result の生成前に攻略記録を更新する。
+4. 既存の戦利品と経験値を回収し、迎撃、プレイヤーの順で撃破報酬を追加する。新規分は次回から回収できる。経験値反映後の RequestLevelUp は再適用フラグを立てて CmdPush を予約する。移動と生成の時間がずれないよう、探索拾得と生成まで済ませてから返す。画面生成時にはどちらの経路でも現在の経路倍率を掛けた基礎射程を使う。
 5. 最終区間の終点では通常生成を止めて BossEncounter.Start を呼ぶ。既存敵は残る。生成失敗時は予約した Push より失敗待機が優先。それ以外の通常進行では EnemySpawner が更新済みカメラを使う。
 
 描画順はオブジェクト → 迎撃 → HUD値・表示矩形の計算 → 戦利品 → 経験値 → PlayHud → ボス／失敗表示 → 成長・区間 → ブースト → 探索。論理当たり判定と画像の表示範囲を区別する。

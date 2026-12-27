@@ -2136,6 +2136,9 @@ void VerifyExpedition()
                     command = play->Update();
             }
             require(std::holds_alternative<scene::CmdReplace>(command), "Section success changes scene");
+            // Resultの生成前に最終成功だけが記録され、再度Updateしても遷移は一度だけ。
+            require(campaign.Progress().Cleared(id) == (section == 5), "Clear recorded before result construction");
+            require(std::holds_alternative<std::monostate>(play->Update()), "Successful section never transitions twice");
             auto next = std::get<scene::CmdReplace>(command).build();
             command = std::monostate{};
             std::weak_ptr<scene::Play> oldPlay = play;
