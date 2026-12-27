@@ -8,6 +8,7 @@ import Asset.Graph;
 import Scene.StageState;
 import Object.MovingBase;
 import Object.Player;
+import Object.ObjectManager;
 import Object.PlayerAttackConfig;
 import Object.CombatDrops;
 import Object.ExperienceDrops;
@@ -86,15 +87,38 @@ export namespace scene
         StageState m_stage;
         object::EnemySpawner m_spawner;
         std::optional<object::BossEncounter> m_boss; // 最終区間だけ存在。遠征値や保存へ持ち越さない。
-        // 初期設定から区間ごとに生成。経路倍率、成長、ブーストは適用しない。
-        combat::PlayerAttackConfig m_interceptor{};
-        double m_interceptRemaining{};
-        static constexpr float BeamDuration = 0.14f; // 迎撃の表示秒数
-        float m_beamTime{};
-        math::Vector2f m_impact{};
-        /// <summary>迎撃と表示時間を進める。敵の更新より前に呼ぶ。</summary>
-        /// <returns>迎撃で撃破した場合のみ、報酬用のワールド座標。</returns>
-        std::optional<math::Vector2f> UpdateInterceptor();
+        /// <summary>区間内の車体迎撃を管理する。敵参照は攻撃中だけ借用する。</summary>
+        class Interceptor
+        {
+        public:
+            /// <summary>経路・成長・ブースト適用前の基礎値から迎撃性能を決める。</summary>
+            /// <param name="initial">プレイヤーの初期攻撃設定。</param>
+            void Configure(const combat::PlayerAttackConfig& initial);
+            /// <summary>敵の更新前に表示と攻撃の残り時間を進め、最寄りの一体を攻撃する。</summary>
+            /// <param name="dt">このフレームの経過秒数。</param>
+            /// <param name="objects">対象の検索に使う区間の管理器。</param>
+            /// <param name="base">発射元の車体。</param>
+            /// <returns>撃破時だけ報酬生成用のワールド座標。</returns>
+            std::optional<math::Vector2f> Update(float dt, object::ObjectManager& objects, const object::MovingBase& base);
+            /// <summary>描画に必要な命中位置と発射からの経過秒数。</summary>
+            struct Beam { math::Vector2f impact; float elapsed; };
+            /// <summary>描画用に表示中の迎撃情報をコピーする。</summary>
+            /// <returns>表示終了後と初回命中前はnullopt。</returns>
+            std::optional<Beam> VisibleBeam() const;
+        private:
+            combat::PlayerAttackConfig m_attack{};
+            double m_remaining{}; // 次の攻撃までの秒数。Updateで減算しAttackNearestが再設定する。
+            static constexpr float BeamDuration = 0.14f;
+            float m_beamTime{}; // 表示残り秒数。Updateが減算し命中時に再設定する。
+            math::Vector2f m_impact{};
+        };
+        Interceptor m_interceptor;
+        /// <summary>既存分を回収し、今回の撃破報酬を生成してから回収済み経験値を反映する。</summary>
+        /// <param name="intercepted">迎撃で撃破した敵の位置。撃破なしならnullopt。</param>
+        void UpdateRewards(std::optional<math::Vector2f> intercepted);
+        /// <summary>通常生成と最終終点でのボス遭遇を切り替える。</summary>
+        /// <returns>ボス生成失敗で予約遷移を破棄して待機する場合だけtrue。</returns>
+        bool UpdateSpawnsAndCheckFailure();
         /// <summary>迎撃の表示期間中だけ両端を画面座標に変換する。</summary>
         void DrawInterceptor() const;
         /// <summary>当該フレームの車体表示矩形とHUD値を描画用に設定する。</summary>

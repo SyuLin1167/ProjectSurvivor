@@ -106,7 +106,7 @@ namespace scene
         }
         const auto initial = LoadConfig<combat::PlayerAttackConfig>("PlayerAttackConfig");
         m_player = new object::Player(world, initial);
-        m_interceptor = {initial.Range * 0.6f, initial.Damage * 0.5f, initial.Interval * 1.5f};
+        m_interceptor.Configure(initial);
         m_objManager->AddObject(m_player);
         auto* map = new object::Map(world, m_expedition.CurrentNode().terrain);
         m_objManager->AddObject(map);
@@ -170,14 +170,19 @@ namespace scene
         m_growthDirty = false;
     }
 
-    std::optional<math::Vector2f> Play::UpdateInterceptor()
+    void Play::Interceptor::Configure(const combat::PlayerAttackConfig& initial)
     {
-        if (!m_expedition.interceptor || m_base->Health() <= 0) return {};
-        const auto dt = FrameRate::GetDeltaTime();
+        m_attack = {initial.Range * 0.6f, initial.Damage * 0.5f, initial.Interval * 1.5f};
+    }
+
+    std::optional<math::Vector2f> Play::Interceptor::Update(float dt, object::ObjectManager& objects,
+        const object::MovingBase& base)
+    {
+        if (base.Health() <= 0) return {};
         FrameRate::Countdown(m_beamTime, dt);
-        if (!FrameRate::Countdown(m_interceptRemaining, dt, true)) return {};
-        const auto hits = object::AttackNearest(m_objManager->GetObjForTag(object::ENEMY),
-            m_base->Center(), m_interceptor.Range, m_interceptor.Damage, m_interceptor.Interval, m_interceptRemaining, 1);
+        if (!FrameRate::Countdown(m_remaining, dt, true)) return {};
+        const auto hits = object::AttackNearest(objects.GetObjForTag(object::ENEMY),
+            base.Center(), m_attack.Range, m_attack.Damage, m_attack.Interval, m_remaining, 1);
         if (hits.empty()) return {};
         const auto& target = hits.front();
         m_beamTime = BeamDuration;
@@ -186,12 +191,19 @@ namespace scene
         return {};
     }
 
+    std::optional<Play::Interceptor::Beam> Play::Interceptor::VisibleBeam() const
+    {
+        if (m_beamTime <= 0) return {};
+        return Beam{m_impact, BeamDuration - m_beamTime};
+    }
+
     void Play::DrawInterceptor() const
     {
-        if (m_beamTime <= 0) return;
+        const auto beam = m_interceptor.VisibleBeam();
+        if (!beam) return;
         const auto start = Camera::Instance().WorldToScreen(m_base->Center());
-        const auto end = Camera::Instance().WorldToScreen(m_impact);
-        ui::DrawInterceptorBeam(start, end, BeamDuration - m_beamTime);
+        const auto end = Camera::Instance().WorldToScreen(beam->impact);
+        ui::DrawInterceptorBeam(start, end, beam->elapsed);
     }
 
     CmdPush Play::RequestLevelUp()
@@ -243,19 +255,34 @@ namespace scene
         if (m_growthDirty) ApplyGrowth();
 
         // プレイヤー更新前に迎撃。撃破位置だけを保持し、敵への参照を残さない。
-        const auto intercepted = UpdateInterceptor();
+        const auto intercepted = m_expedition.interceptor
+            ? m_interceptor.Update(FrameRate::GetDeltaTime(), *m_objManager, *m_base) : std::nullopt;
         m_objManager->Update();
 
         // 接触被害とLateUpdateを反映してから判定し、終了時は回収・生成を行わない。
         if (auto transition = CheckStageEnd()) return std::move(*transition);
 
+        UpdateRewards(intercepted);
+
+        // 新たな選択は予約のみ。移動に使った同じdtで探索と生成まで処理してから返す。
+        SceneCmd next = std::monostate{};
+        if (m_expedition.growth.Pending() > 0) next = RequestLevelUp();
+
+        // 接触通知による納品は既に終了。ここで拾った素材は次回以降の接触で納品する。
+        m_base->CheckPickup(m_player->Center(), m_player->pData.size);
+        if (UpdateSpawnsAndCheckFailure()) return std::monostate{};
+        return next;
+    }
+
+    void Play::UpdateRewards(std::optional<math::Vector2f> intercepted)
+    {
         // 継続時は既存分を先に回収し、このフレームの撃破報酬は次回から拾えるようにする。
         if (m_drops)
         {
             m_drops->Collect(FrameRate::GetDeltaTime(), *m_player, *m_base);
         }
         m_experience.Update(FrameRate::GetDeltaTime(), m_player->Center());
-        // 撃破通知を一度だけ消費し、経験値と従来の特殊アイテムへ振り分ける。
+        // 抽選順を固定するため、迎撃を先に処理し、プレイヤーの撃破列を一度だけ消費する。
         const auto reward = [this](math::Vector2f position) {
             m_experience.Add(position);
             if (m_drops) m_drops->Roll(position);
@@ -263,12 +290,10 @@ namespace scene
         if (intercepted) reward(*intercepted);
         for (const auto& position : m_player->TakeKillPositions()) reward(position);
         m_expedition.growth.AddExperience(m_experience.TakeExperience());
+    }
 
-        // 新たな選択は予約のみ。移動に使った同じdtで探索と生成まで処理してから返す。
-        SceneCmd next = std::monostate{};
-        if (m_expedition.growth.Pending() > 0) next = RequestLevelUp();
-
-        m_base->CheckPickup(m_player->Center(), m_player->pData.size);
+    bool Play::UpdateSpawnsAndCheckFailure()
+    {
         if (m_boss && m_base->Center().x >= m_base->EndX())
         {
             // 到達フレームから通常生成を止め、既存敵・アイテム・成長の更新はそのまま続ける。
@@ -277,14 +302,14 @@ namespace scene
             {
                 // 生成失敗時は予約したPushを返さず、次回からRによる復帰だけを受け付ける。
                 ErrorLogFmtAdd("Boss spawn failed: no safe offscreen candidate within approach time. R returns to Title.");
-                return std::monostate{};
+                return true;
             }
         }
         else
         {
             m_spawner.Update(FrameRate::GetDeltaTime(), *m_objManager, *m_base, m_player->Center());
         }
-        return next;
+        return false;
     }
 
     void Play::PrepareHud()
