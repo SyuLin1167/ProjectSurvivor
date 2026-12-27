@@ -117,7 +117,9 @@ export namespace expedition
                     || (type == Purchase::Magic && magicLevel >= MagicShield::limit)
                     || (type == Purchase::Interceptor && interceptor)
                     || (type == Purchase::Drive && driveLevel >= driveLimit);
-                const char* reason = capped ? "最大Lv" : (materials < cost ? "素材不足" : nullptr);
+                const char* reason = nullptr;
+                if (capped) reason = "最大Lv";
+                else if (materials < cost) reason = "素材不足";
                 return {offer.name, cost, materials - cost, reason};
             }
             throw std::logic_error("Unknown purchase");
