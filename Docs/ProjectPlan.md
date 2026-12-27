@@ -1,5 +1,7 @@
 # 初期調査・Phase計画
 
+> 初期調査の履歴。以下のステータス・指示・構成は当時のもの。現在は [開発運用](DevelopmentWorkflow.md) と [現行構造](Architecture.md) を参照する。
+
 調査日: 2026-10-14 (Asia/Tokyo)。基準コミット: e8ec0b74c050c622f7e46ee1f7cfc1ef07cade17。
 
 ## 調査結果
