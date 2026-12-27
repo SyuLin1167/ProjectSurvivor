@@ -163,8 +163,7 @@ namespace scene
         // Playerのコンポーネント生成後に適用し、区間再開でも基礎値から一度だけ計算する。
         const auto& route = m_expedition.CurrentNode().route;
         m_player->ApplyProgression(m_expedition.growth, route.damageMultiplier, route.rangeMultiplier);
-        m_experience.SetMagnetRadius(object::ExperienceDrops::MagnetRadius *
-            m_expedition.growth.Multiplier(progression::Upgrade::Magnet));
+        m_experience.SetMagnetRadius(m_expedition.growth.MagnetRadius(object::ExperienceDrops::MagnetRadius));
         m_growthDirty = false;
     }
 
@@ -209,8 +208,8 @@ namespace scene
         // 選択中は能力を再計算せず、全選択を終えてPlayに戻ったときだけ反映する。
         m_growthDirty = true;
         return CmdPush{ [this] {
-            const float baseRange = m_player->BaseRange() * m_expedition.CurrentNode().route.rangeMultiplier;
-            return std::make_shared<LevelUp>(m_expedition.growth, baseRange);
+            const float routeRange = m_expedition.CurrentNode().route.rangeMultiplier;
+            return std::make_shared<LevelUp>(m_expedition.growth, m_player->BaseRange(), routeRange);
         } };
     }
 
@@ -267,7 +266,7 @@ namespace scene
         if (m_expedition.growth.Pending() > 0) next = RequestLevelUp();
 
         // 接触通知による納品は既に終了。ここで拾った素材は次回以降の接触で納品する。
-        m_base->CheckPickup(m_player->Center(), m_player->pData.size);
+        m_base->CheckPickup(m_player->Center(), m_player->Size());
         if (UpdateSpawnsAndCheckFailure()) return std::monostate{};
         return next;
     }

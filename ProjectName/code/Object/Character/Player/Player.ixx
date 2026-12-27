@@ -107,9 +107,15 @@ export namespace object
             return m_animator.FrameIndex(m_motionKey);
         }
 
-        PlayerData pData; // プレイヤー情報
+        /// <summary>探索判定用のプレイヤー寸法を取得する。</summary>
+        /// <returns>幅と高さ（u）。</returns>
+        math::Vector2f Size() const { return pData.size; }
+        /// <summary>移動コンポーネントに設定した速度を取得する。</summary>
+        /// <returns>各軸の速度（u/秒）。</returns>
+        math::Vector2f MoveSpeed() const { return pData.moveSpeed; }
         col2d::ColliderID id;   // コライダーの識別子
     private:
+        PlayerData pData; // 初期化後はApplyProgressionだけが移動速度を変更し、MoveWithKeyと同期する。
         /// <summary>一度の攻撃で、強化段階に応じた数の異なる敵へダメージを与える。</summary>
         void UpdateAutoAttack();
         /// <summary>実変位から表示を選び、既存Animatorを一度更新する。Alpha表示でのみ呼ぶ。</summary>
