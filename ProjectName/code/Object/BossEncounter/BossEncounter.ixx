@@ -5,6 +5,7 @@ import Object.EnemyConfig;
 import Object.ObjectManager;
 import Object.MovingBase;
 import Object.SpawnPosition;
+import Scene.StageConfig;
 import MyLib.Math.Vector2;
 import MyLib.Shape.Rect;
 import <memory>;
@@ -43,8 +44,8 @@ export namespace object
             {
                 const auto bounds = m_config.VisualBounds(position);
                 if (!spawnPosition::Outside(position, m_config, view) ||
-                    bounds.Left() < 0 || bounds.Top() < 0 ||
-                    bounds.Right() > m_worldSize.x || bounds.Bottom() > m_worldSize.y) continue;
+                    bounds.Left() < 0 || bounds.Top() < stage::MinY ||
+                    bounds.Right() > m_worldSize.x || bounds.Bottom() > stage::MaxY || bounds.Bottom() > m_worldSize.y) continue;
                 if (position.Distance(playerCenter) < spawnPosition::PlayerClearance) continue;
                 const math::Vector2f nearest{std::clamp(position.x, baseRect.Left(), baseRect.Right()),
                     std::clamp(position.y, baseRect.Top(), baseRect.Bottom())};

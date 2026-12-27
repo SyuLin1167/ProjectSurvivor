@@ -52,9 +52,11 @@ export namespace gameSystem
         /// ワールド全体サイズ設定
         /// </summary>
         /// <param name="worldSize">ワールドサイズ</param>
-        void SetWorldSize(const Vector2f& worldSize= Vector2f(1920.0f, 1080.0f))
+        /// <param name="minY">表示可能な上端（u）。worldSize.y は下端。</param>
+        void SetWorldSize(const Vector2f& worldSize= Vector2f(1920.0f, 1080.0f), float minY = 0)
         {
             m_worldSize = worldSize;
+            m_minY = minY;
             ClampPosition();
         }
 
@@ -114,6 +116,7 @@ export namespace gameSystem
 
         Vector2f* m_target;           // 追尾ターゲット
         Vector2f m_pos;              // カメラ位置（オフセット）
+        float m_minY = 0;
         Vector2f m_worldSize;        // ワールド全体サイズ
         float m_followStrength;      // 追尾強度
         bool m_centered = false;     // 試作では中央へ直接追従し、フレーム単位の補間を行わない。

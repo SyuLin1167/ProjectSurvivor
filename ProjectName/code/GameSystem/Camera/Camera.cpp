@@ -58,10 +58,10 @@ namespace gameSystem
 
         // カメラ位置をワールドサイズ内にクランプ
         float maxX = std::max(0.0f, m_worldSize.x - winSize.x);
-        float maxY = std::max(0.0f, m_worldSize.y - winSize.y);
+        float maxY = std::max(m_minY, m_worldSize.y - winSize.y);
 
         // クランプ実行
         m_pos.x = std::clamp(m_pos.x, 0.0f, maxX);
-        m_pos.y = std::clamp(m_pos.y, 0.0f, maxY);
+        m_pos.y = std::clamp(m_pos.y, m_minY, maxY);
     }
 }

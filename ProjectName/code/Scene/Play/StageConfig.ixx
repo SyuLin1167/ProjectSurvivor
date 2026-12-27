@@ -9,6 +9,10 @@ import MyLib.Math.Vector2;
 
 export namespace stage
 {
+    // 遠征の上下端（u）。街道中心2048から外側生成円1120と描画余白96を確保する。
+    inline constexpr float MinY = 832;
+    inline constexpr float MaxY = 3264;
+
     /// <summary>DEC-01の試作値。JSONを正本とし、未読込の値をゲームへ流さない。</summary>
     struct StageConfig
     {
@@ -69,10 +73,10 @@ export namespace stage
                 if (!std::isfinite(value))
                     throw std::runtime_error("Phase1Config: non-finite value");
             const float half = c.PlayerSize / 2;
-            if (c.WorldWidth <= 0 || c.WorldHeight <= 0 || c.PlayerSize <= 0 ||
+            if (c.WorldWidth <= 0 || c.WorldHeight < MaxY || c.PlayerSize <= 0 ||
                 c.PlayerSpeed <= 0 || c.GridSize <= 0 ||
                 c.PlayerCenter.x < half || c.PlayerCenter.x > c.WorldWidth - half ||
-                c.PlayerCenter.y < half || c.PlayerCenter.y > c.WorldHeight - half)
+                c.PlayerCenter.y < MinY + half || c.PlayerCenter.y > MaxY - half)
                 throw std::runtime_error("Phase1Config: invalid dimensions, speed or initial position");
             // DEC-03: Phase 1の調整範囲を継承せず、P/拠点速度は固定する。
             if (c.PlayerSpeed != 240 || c.BaseSpeed != 80)
@@ -80,8 +84,8 @@ export namespace stage
             if (c.BaseSize.x <= 0 || c.BaseSize.y <= 0 ||
                 c.BaseCenter.x < c.BaseSize.x / 2 ||
                 c.BaseCenter.x > c.WorldWidth - c.BaseSize.x / 2 ||
-                c.BaseCenter.y < c.BaseSize.y / 2 ||
-                c.BaseCenter.y > c.WorldHeight - c.BaseSize.y / 2 ||
+                c.BaseCenter.y < MinY + c.BaseSize.y / 2 ||
+                c.BaseCenter.y > MaxY - c.BaseSize.y / 2 ||
                 c.TrialEndX <= c.BaseCenter.x || c.TrialEndX > c.WorldWidth - c.BaseSize.x / 2)
                 throw std::runtime_error("Phase1Config: invalid base rectangle or trial end");
             // DEC-03の委任範囲。設定名は維持し、未承認の短縮・延長を拒否する。
@@ -104,7 +108,7 @@ export namespace stage
                     const auto& count = item.at("materials");
                     if (!count.is_number_integer() || count < 1 || count > 2 ||
                         !(site.x >= 16 && site.x <= c.WorldWidth - 16 &&
-                          site.y >= 16 && site.y <= c.WorldHeight - 16))
+                          site.y >= MinY + 16 && site.y <= MaxY - 16))
                         throw std::runtime_error("Phase1Config: invalid exploration site");
                     site.materials = count.get<int>();
                     total += site.materials;

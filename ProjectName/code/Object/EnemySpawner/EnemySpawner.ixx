@@ -34,14 +34,21 @@ export namespace object
         bool offscreen = false; // 画面外の段階生成。旧比較はfalse。
         double intervalMultiplier = 1; // 現在の経路だけの周期補正。
         bool relaxedOpening = false; // 第1区間の画面外生成だけで有効。
+        /// <summary>区間別の周期倍率、複数生成開始秒、生成数、前半・中盤の生存上限。</summary>
+        struct Wave
+        {
+            double periodScale, groupStart;
+            int groupSize, openingLimit, middleLimit;
+        };
+        Wave wave{1, 45, 2, 6, 8};
         /// <summary>段階ごとの生存上限を返す。</summary>
         /// <param name="time">予約期限のゲーム秒。</param>
-        /// <returns>画面外モードは6→8→設定上限、旧比較は固定上限。</returns>
+        /// <returns>画面外モードは区間別前半→中盤→経路上限、旧比較は固定上限。</returns>
         int LimitAt(double time) const
         {
             if (!offscreen) return limit;
-            if (time < 20) return (std::min)(limit, 6);
-            if (time < 45) return (std::min)(limit, 8);
+            if (time < 20) return (std::min)(limit, wave.openingLimit);
+            if (time < 45) return (std::min)(limit, wave.middleLimit);
             return limit;
         }
         /// <summary>寿命のある個体の保持枠数を返す。</summary>
@@ -81,13 +88,13 @@ export namespace object
         }
         /// <summary>処理フレームではなく予約期限から、この機会の生成数上限を決める。</summary>
         /// <param name="due">新規Play開始からの予約期限（ゲーム秒）。</param>
-        /// <returns>基準・C0は1、C1の20秒以降は2。画面外は45秒から1→2。</returns>
+        /// <returns>基準・C0は1、C1の20秒以降は2。画面外は区間ごとの指定秒から複数生成。</returns>
         int CountAt(double due) const
         {
             if (offscreen)
             {
-                if (due < 45) return 1;
-                return 2;
+                if (due >= wave.groupStart) return wave.groupSize;
+                return 1;
             }
             if (stagedCount && due >= 20) return 2;
             return 1;
@@ -97,7 +104,7 @@ export namespace object
         /// <returns>次回予約の秒数。画面外は20/45秒で2.5（緩和時2.9）→2→1.5秒。旧候補は20/40秒で3/2.5秒。</returns>
         double IntervalAt(double time) const
         {
-            return BaseIntervalAt(time) * intervalMultiplier;
+            return BaseIntervalAt(time) * wave.periodScale * intervalMultiplier;
         }
         double BaseIntervalAt(double time) const
         {

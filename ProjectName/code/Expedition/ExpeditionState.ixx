@@ -126,7 +126,20 @@ export namespace expedition
         {
             auto config = quest.BuildSpawnConfig(source);
             const auto& route = CurrentNode().route;
-            if (config.offscreen && route.enemyLimit) config.limit = *route.enemyLimit;
+            if (config.offscreen)
+            {
+                // 基礎周期への倍率、複数生成開始秒、生成数、20秒未満・45秒未満の上限。
+                // 最終上限は依頼・経路を優先し、旧道の周期補正は別に一度だけ掛ける。
+                static constexpr object::EnemySpawnConfig::Wave waves[] = {
+                    {1.00, 45, 2, 6,  8},
+                    {0.96, 44, 2, 7,  9},
+                    {0.92, 43, 2, 8, 10},
+                    {0.88, 42, 2, 9, 11},
+                    {0.84, 41, 2, 10, 12},
+                };
+                config.wave = waves[Section() - 1];
+                if (route.enemyLimit) config.limit = *route.enemyLimit;
+            }
             config.intervalMultiplier = route.intervalMultiplier;
             return config;
         }
