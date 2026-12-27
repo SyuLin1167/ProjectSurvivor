@@ -83,6 +83,36 @@ export namespace ui
     /// @param maxHealth この試行の最大HP。
     void DrawStageStatus(float health, float maxHealth, float progress, int x, int y);
 
+    /// <summary>迎撃の光線と着弾点を画面座標で描く。</summary>
+    /// <param name="start">車体中心（px）。</param>
+    /// <param name="end">命中位置（px）。</param>
+    /// <param name="elapsed">命中からの経過秒。表示期間中だけ呼ぶ。</param>
+    void DrawInterceptorBeam(math::Vector2f start, math::Vector2f end, float elapsed);
+
+    /// <summary>生成済みボスのゲージに使う現在HPと正の最大HP。</summary>
+    struct BossHealth
+    {
+        float current, maximum;
+    };
+
+    /// <summary>遭遇開始後のボス情報または生成失敗時の復帰案内を描く。</summary>
+    /// <param name="health">戦闘中のHP。生成失敗時のみ空。</param>
+    void DrawBossPanel(std::optional<BossHealth> health);
+
+    /// <summary>描画フレームの成長値。上限では次の必要経験値が0になる。</summary>
+    struct GrowthValues
+    {
+        int level;
+        unsigned long long totalXp, xp, nextRequired;
+    };
+
+    /// <summary>遠征中の経験値、区間名、レベルを画面下部に描く。</summary>
+    /// <param name="growth">現在の成長表示値。</param>
+    /// <param name="section">現在の区間番号（1始まり）。</param>
+    /// <param name="sectionCount">遠征全体の区間数。</param>
+    /// <param name="name">呼び出し中だけ参照する現在地の名前。</param>
+    void DrawExpeditionStatus(const GrowthValues& growth, int section, int sectionCount, const char* name);
+
     /// <summary>Playが所有するプレイHUD。ゲーム参照を持たず、そのフレームの値だけを保持する。</summary>
     class PlayHud final : public UIBase
     {
