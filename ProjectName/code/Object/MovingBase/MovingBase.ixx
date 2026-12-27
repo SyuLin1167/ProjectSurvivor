@@ -10,23 +10,37 @@ import MyLib.Shape.Rect;
 
 export namespace object
 {
+    /// <summary>区間をまたげる車体の実績値。運搬中の素材と残り防御回数は含めない。</summary>
+    struct CaravanCarry
+    {
+        float health = 100;
+        float maxHealth = 100;
+        int materials{}; // 納品済みの残高のみ。
+    };
+
+    /// <summary>車体生成時の入力。既定は単区間試験用で、遠征では現在ノードから毎回作る。</summary>
+    struct CaravanStart
+    {
+        CaravanCarry carry{};
+        int shields{}; // 今回だけの予約防御回数。
+        int magicLevel{};
+        float driveMultiplier = 1.0f;
+        int section{}; // 遠征は1始まり。単区間試験のみ0。
+        bool finalSection = true;
+        expedition::SiteBonus bonus{};
+    };
+
     /// <summary>プレイヤーを待たずに直進する試作拠点。勝敗判定はPlayが担当する。</summary>
     class MovingBase final : public GameObject
     {
     public:
         /// <summary>試行の初期HPで拠点と探索地点を生成する。</summary>
         /// <param name="config">検証済みのステージ設定。</param>
-        /// @param initialHealth 検証済みの開始HP。
-        /// <param name="maxHealth">検証済みの修理上限。</param>
-        /// <param name="finalSection">最終区間または従来の単区間試験では帰還時に直接防御を付与する。</param>
-        /// <param name="materials">遠征から引き継いだ納品済み素材数。</param>
-        /// <param name="shields">この区間に限り有効な購入済み防御回数。</param>
-        /// <param name="driveMultiplier">区間開始時の駆動倍率。基礎速度は変更しない。</param>
-        /// <param name="section">1始まりの区間番号。旧単区間試験は0。</param>
-        /// <param name="bonus">回収前に対象地点だけに加える経路ボーナス。</param>
-        explicit MovingBase(const stage::StageConfig& config, float initialHealth = 100, float maxHealth = 100,
-            bool finalSection = true, int materials = 0, int shields = 0, int magicLevel = 0, float driveMultiplier = 1.0f, int section = 0,
-            expedition::SiteBonus bonus = {});
+        /// <param name="start">区間境界の値と今回の地点・強化条件。生成後は参照を保持しない。</param>
+        explicit MovingBase(const stage::StageConfig& config, const CaravanStart& start = {});
+        /// <summary>遠征へ戻す車体の実績値だけを取り出す。</summary>
+        /// <returns>取得後に車体と独立して保持できる値。</returns>
+        CaravanCarry CarryOver() const { return {m_health, m_maxHealth, m_materials}; }
         /// <summary>所有するコライダーを解放する。</summary>
         ~MovingBase();
         /// <summary>承認された中心座標から拠点矩形とコライダーを初期化する。</summary>

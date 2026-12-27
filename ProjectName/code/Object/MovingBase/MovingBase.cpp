@@ -15,14 +15,14 @@ import <cmath>;
 
 namespace object
 {
-    MovingBase::MovingBase(const stage::StageConfig& config, float initialHealth, float maxHealth,
-        bool finalSection, int materials, int shields, int magicLevel, float driveMultiplier, int section,
-        expedition::SiteBonus bonus)
-        : m_finalSection(finalSection),
-          m_materials(materials), m_shields(shields), m_magic(magicLevel), m_driveMultiplier(driveMultiplier),
-          m_maxHealth(maxHealth), m_health(initialHealth), m_config(config)
+    MovingBase::MovingBase(const stage::StageConfig& config, const CaravanStart& start)
+        : m_finalSection(start.finalSection),
+          m_materials(start.carry.materials), m_shields(start.shields), m_magic(start.magicLevel),
+          m_driveMultiplier(start.driveMultiplier), m_maxHealth(start.carry.maxHealth),
+          m_health(start.carry.health), m_config(config)
     {
-        const bool boosted = !finalSection && config.extraEarlyMaterials && (section == 1 || section == 2);
+        const auto& bonus = start.bonus;
+        const bool boosted = !m_finalSection && config.extraEarlyMaterials && (start.section == 1 || start.section == 2);
         if (boosted && config.splitEarlySites)
         {
             m_siteCount = 2;
@@ -37,10 +37,10 @@ namespace object
         {
             const float y = config.useExplorationDistance520 ? 2568.0f : 2448.0f;
             m_sites[0].area = shape::Rect{{2368 - 16, y - 16}, {32, 32}};
-            m_sites[0].materials = finalSection ? 0 : (boosted ? 2 : 1);
+            m_sites[0].materials = m_finalSection ? 0 : (boosted ? 2 : 1);
         }
         // 地点の報酬だけを増やす。未回収・未納品分を残高に含めない。
-        if (!finalSection && bonus.index >= 0 && bonus.index < m_siteCount)
+        if (!m_finalSection && bonus.index >= 0 && bonus.index < m_siteCount)
             m_sites[bonus.index].materials += bonus.materials;
     }
 

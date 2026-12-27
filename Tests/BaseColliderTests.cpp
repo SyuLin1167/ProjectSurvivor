@@ -841,7 +841,8 @@ void VerifyStageEnd()
     for (const auto& [id, entry] : quest::AvailableQuests)
     {
         object::ObjectManager objects;
-        auto base = std::make_shared<object::MovingBase>(ReadStageConfig(), quest::FindQuest(id).initialHealth, quest::FindQuest(id).maxHealth);
+        auto base = std::make_shared<object::MovingBase>(ReadStageConfig(),
+            object::CaravanStart{{quest::FindQuest(id).initialHealth, quest::FindQuest(id).maxHealth}});
         objects.AddInitializedObject(base);
         const float expected = id == "pilgrim" ? 120.0f : 80.0f;
         require(base->Health() == expected && base->Repair() == 0, "Quest starts at its repair cap");
@@ -1680,7 +1681,7 @@ void VerifyOffscreenSpawning()
         // 現行60秒終端では円環候補の見送りで最大19体になる（Issue #82の旧/新比較）。
         auto loadWorld = world;
         if (limit == 20) loadWorld.TrialEndX = 15000;
-        auto base = std::make_shared<object::MovingBase>(loadWorld, 1000, 1000);
+        auto base = std::make_shared<object::MovingBase>(loadWorld, object::CaravanStart{{1000, 1000}});
         objects.AddInitializedObject(base);
         object::EnemySpawner spawner(config, enemy, {world.WorldWidth, world.WorldHeight}, &enemies.at("alphaTypes"));
         math::Vector2f tracking = base->Center();
@@ -2075,6 +2076,80 @@ void VerifyExpeditionMap()
     }
     std::cout << "PASS: expedition DAG, route rewards/caps, invalid transitions and C1 compatibility\n";
 }
+/// <summary>中継の見積もり、出発決済、区間に閉じる防御・運搬と持ち越し値を確認する。</summary>
+void VerifyCaravanBoundary()
+{
+    using expedition::Purchase;
+    expedition::ExpeditionState state(quest::FindQuest("pilgrim"), progression::Config{});
+    state.materials = 5;
+    const auto armor = state.Quote(Purchase::Armor);
+    const auto shield = state.Quote(Purchase::Shield);
+    require(armor.cost == 2 && armor.balance == 3 && !armor.unavailable &&
+        shield.cost == 1 && shield.balance == 4 && !shield.unavailable &&
+        state.Quote(Purchase::Save).balance == 5 && state.materials == 5, "Preview never spends materials");
+
+    // 進入回復なしの経路で装甲だけを確認し、次の森では新しい上限で回復を止める。
+    state.Advance("danger", Purchase::Armor);
+    require(state.health == 120 && state.maxHealth == 140 && state.materials == armor.balance,
+        "Armor raises only the cap and charges the preview price");
+    state.health = 139;
+    state.Advance("fog3", Purchase::Armor);
+    require(state.health == 160 && state.maxHealth == 160 && state.armorLevel == 2 &&
+        state.materials == 1 && state.Quote(Purchase::Armor).unavailable &&
+        state.Quote(Purchase::Drive).unavailable, "Heal uses upgraded cap and unaffordable purchases are disabled");
+    for (auto choice : {Purchase::Armor, Purchase::Drive})
+    {
+        // 上限は十分な残高でも購入できず、素材不足は上限未達でも購入できない。
+        const int balance = choice == Purchase::Armor ? 2 : 1;
+        state.materials = balance;
+        require(state.Quote(choice).unavailable != nullptr, "Quote rejects capped or unaffordable purchase");
+        bool rejected = false;
+        try { state.Advance("danger4", choice); }
+        catch (const std::logic_error&) { rejected = true; }
+        require(rejected && state.Section() == 3 && state.materials == balance, "Rejected purchase leaves departure intact");
+    }
+
+    expedition::ExpeditionState next(quest::FindQuest("cargo"), progression::Config{});
+    next.materials = 4;
+    next.Advance("old2", Purchase::Shield);
+    const auto start = next.TakeCaravanStart();
+    require(start.shields == 2 && !next.TakeCaravanStart().shields && start.bonus.materials == 1,
+        "Only the first start receives the reserved shield");
+    const auto world = ReadStageConfig();
+    object::ObjectManager objects;
+    auto* base = new object::MovingBase(world, start);
+    objects.AddObject(base);
+    objects.InitBeforeUpdate();
+    const auto& site = world.earlySites[0];
+    base->CheckPickup({site.x, site.y}, {world.PlayerSize, world.PlayerSize});
+    require(base->Cargo() == site.materials + 1 && base->TakeDamage(10) && base->Health() == 80,
+        "Route bonus stays in cargo and reserved defense blocks damage");
+    const auto carry = base->CarryOver();
+    require(carry.health == 80 && carry.maxHealth == 80 && carry.materials == 3, "Cargo is excluded from carry");
+    next.Advance("danger3");
+    const auto saved = next.TakeCaravanStart();
+    require(!saved.shields && !saved.bonus.materials && saved.carry.materials == 3,
+        "Saving preserves materials without previous shields or route bonus");
+
+    // 実際のPlayで防御予約を消費し、残高と遠征強化が次区間へ渡ることを確認する。
+    expedition::ExpeditionState journey(quest::FindQuest("cargo"), progression::Config{});
+    journey.materials = 7;
+    journey.Advance("danger", Purchase::Armor);
+    journey.Advance("danger3", Purchase::Drive);
+    journey.Advance("danger4", Purchase::Shield);
+    auto play = std::make_shared<scene::Play>(journey);
+    play->Init();
+    auto snapshot = play->Snapshot();
+    require(snapshot.materials == 2 && snapshot.health == 80 && snapshot.maxHealth == 100 &&
+        snapshot.armorLevel == 1 && snapshot.driveLevel == 1 && snapshot.startingShields == 0,
+        "Play keeps paid upgrades and clears the shield reservation");
+    snapshot.Advance("danger5");
+    const auto last = snapshot.TakeCaravanStart();
+    require(last.finalSection && last.section == 5 && last.shields == 0 && last.carry.materials == 2 &&
+        last.carry.maxHealth == 100 && last.driveMultiplier == 1.15f, "Final section inherits only expedition upgrades");
+}
+
+/// <summary>5区間を通じて引き継ぎ、結果、再試行を確認する。</summary>
 void VerifyExpedition()
 {
     ActivateTestContext();
@@ -2097,6 +2172,7 @@ void VerifyExpedition()
     headless["playerCenterX"] = headless.at("trialEndX");
     headless["playerCenterY"] = headless.at("baseCenterY").get<float>() + 64;
     files.jsonIO.Write(stagePath, headless);
+    VerifyCaravanBoundary();
     const std::array<int,4> routePattern{0,1,1,0}; // 両方向の切替と同じルートの連続を通す。
     for (int pattern : {0,1}) for (const auto id : {"pilgrim", "cargo"})
     {
@@ -2426,7 +2502,7 @@ void VerifyQuestEnemyComposition()
                 require(state.EnemyRoster(true, classic).empty() && state.EnemyRoster(false, config).empty(),
                     "C1 and non-alpha bypass new quest composition");
                 object::ObjectManager objects;
-                auto base = std::make_shared<object::MovingBase>(world, 1000, 1000);
+                auto base = std::make_shared<object::MovingBase>(world, object::CaravanStart{{1000, 1000}});
                 objects.AddInitializedObject(base);
                 object::EnemySpawner spawner(config, enemy, {world.WorldWidth, world.WorldHeight},
                     &data.at("alphaTypes"), state.EnemyRoster(true, config));
@@ -2537,7 +2613,7 @@ void VerifyFinalBoss()
         source["contactInterval"] = 0.5;
         const auto config = combat::EnemyConfig::BossFromJson(source);
         object::ObjectManager objects;
-        auto base = std::make_shared<object::MovingBase>(world, 1000, 1000);
+        auto base = std::make_shared<object::MovingBase>(world, object::CaravanStart{{1000, 1000}});
         objects.AddInitializedObject(base);
         const auto stationaryCenter = base->Center();
         auto tracking = stationaryCenter + math::Vector2f{0,64};

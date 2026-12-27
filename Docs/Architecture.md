@@ -37,6 +37,14 @@ Play::Update が呼び出し順とコマンドを返す時点を決める。事�
 - DrawBossStatus は遭遇前のパネルを省き、生成失敗時はHPを読まず空の値を渡す。DrawExpeditionStatus は成長・区間について同フレームの表示値を渡す。名前の借用は呼び出し中に限る。
 - [UI.PlayHud](../ProjectName/code/UI/PlayHud/PlayHud.ixx) の DrawInterceptorBeam、DrawBossPanel、DrawExpeditionStatus が描画する。これらは Play を参照せず、敵や遠征状態を保持しない。
 
+## 区間境界と中継購入
+
+1. 新規出発・Retry では ExpeditionState が選択依頼の初期HPと最大HPから始まる。継続時は前区間の Snapshot に出発決済と進入回復を適用した値を使う。
+2. Play の生成時に ExpeditionState::TakeCaravanStart が CaravanStart を組み立て、予約防御回数を一度だけ取り出して予約をゼロにする。区間番号・終端判定・地点補正は現ノードから、駆動倍率・魔導段階は遠征強化から導く。MovingBase は構築時だけ入力を借り、区間中に遠征値を参照しない。
+3. 区間中は MovingBase の値が正本。Play::Snapshot は遠征値をコピーし、MovingBase::CarryOver の CaravanCarry（現在HP、最大HP、納品済み素材）で境界値を更新する。未納品の運搬分、地点フラグ、一時防御の残り、魔導防御の再付与タイマーは次区間に渡さない。経路倍率も成長値に書き込まない。
+4. Relay は経路と購入候補を一つずつ仮選択する。ExpeditionState::Quote は固定費用表から PurchaseQuote（名称、費用、決済後残高、不可理由）を返す。上限を素材不足より優先し、不可時は残高を決済に使わない。ボタン、費用、選択後残高の表示はこの見積もりを参照する。将来段階別費用にする場合も価格の算出箇所は Quote に限定する。
+5. Relay::Continue は選択済みで出発前の場合だけ遠征値をコピーする。Advance が接続・生存を検査し、見積もりを再取得して購入可能ならその残高を採用する。温存は費用ゼロ。装甲購入は最大HPだけを増やし、その後で進入回復を新上限まで適用する。読み込み背景の Relay が保持する値は変えない。
+
 ## 値の変更責務と寿命
 
 |所有者・保持者|境界と失効条件|
@@ -45,7 +53,9 @@ Play::Update が呼び出し順とコマンドを返す時点を決める。事�
 |Play 内の Interceptor|区間ごとに初期射程×0.6、威力×0.5、間隔×1.5で設定。Update が攻撃待ちと表示残りを秒単位で進める。AttackNearest の対象と命中列は呼び出し内だけ保持。撃破位置は当該フレームの値。VisibleBeam は命中位置と経過秒数を0.14秒の表示中だけ値で渡す|
 |Play 内の CombatDrops・ExperienceDrops|区間内のアイテムと経験値粒を所有。CombatDrops は有効時だけ生成し、基底シーンの衝突管理器を借用。回収済み経験値は TakeExperience で一度だけ遠征の成長へ移す|
 |Play 内の ExpeditionState|遠征成長を所有。LevelUp は下位 Play が残る Pop まで借用。シーン生成ラムダの this を非同期に持ち出さない|
-|MovingBase|区間内の実HP・最大HP・納品素材を変更。Snapshot が境界値へコピーし、Relay が次の出発確定で購入と進入回復を反映。予約盾は区間開始時に消費|
+|MovingBase|区間中の実HP・納品素材・運搬・防御残数を更新。最大HPは区間内で固定|
+|ExpeditionState|区間境界のHPと素材、装甲・魔導・迎撃・駆動の遠征強化を保持。Advance で決済。内包する ProgressionState がプレイヤー成長を管理|
+|Relay|経路と購入候補の仮選択を所有。見積もりは値で取得し、名称と不可理由は静的文字列を借用|
 |SceneBase → ObjectManager|unique_ptr で管理器を所有。AddObject は渡された実体を shared_ptr で保持。Play の Player と MovingBase は途中削除しない前提の借用。Player の Move は ComponentManager が保持|
 |EnemySpawner と BossEncounter|通常敵の最後の共有参照が外れるとプール枠を返す。タグ検索結果のコピーも寿命を延ばす。演出には座標や弱参照を使う。ボスは撃破判定用に強参照を保持し、生成失敗時にHPを読まない|
 |AssetManager|登録したアセットを所有。Graph が画像ハンドルを解放する。Play は重複解放しない。ボスの MotionClip はアプリ寿命の定義を借用する|

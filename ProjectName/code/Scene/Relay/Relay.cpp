@@ -47,7 +47,7 @@ namespace scene
             ui::ButtonDef button(offer.name, shape::Rect{{column, 715}, {offerWidth, 48}}, GetColor(95, 196, 174));
             button.onReleased = [this, type = offer.type] { m_choice = type; };
             auto* item = static_cast<ui::Button*>(m_ui.GetElement(m_ui.Create<ui::Button>(&button)));
-            item->SetEnabled(!m_state.Unavailable(offer.type));
+            item->SetEnabled(!m_state.Quote(offer.type).unavailable);
             column += offerPitch;
         }
 
@@ -150,7 +150,8 @@ namespace scene
         int column = x + offerOffset;
         for (const auto& offer : expedition::offers)
         {
-            const auto reason = m_state.Unavailable(offer.type);
+            const auto quote = m_state.Quote(offer.type);
+            const auto reason = quote.unavailable;
             if (offer.type == expedition::Purchase::Shield)
                 DrawFormatString(column, 775, color, "次区間のみ %d回防御", expedition::shieldHits);
             else if (offer.type == expedition::Purchase::Armor)
@@ -173,12 +174,12 @@ namespace scene
             else
                 DrawString(column, 775, "購入せず持ち越す", color);
             DrawFormatString(column, 808, reason ? GetColor(255, 160, 140) : color,
-                "素材 %d個  %s", offer.cost, reason ? reason : "選択可");
+                "素材 %d個  %s", quote.cost, reason ? reason : "選択可");
             column += offerPitch;
         }
-        const auto& selected = m_state.Lookup(m_choice);
+        const auto selected = m_state.Quote(m_choice);
         DrawFormatString(x, 855, GetColor(255, 212, 120), "所持素材 %d個    出発時に確定  %s    残り %d個",
-            m_state.materials, selected.name, m_state.materials - selected.cost);
+            m_state.materials, selected.name, selected.balance);
         DrawString(x, 890, "装甲・魔導シールド・迎撃・駆動は次区間から遠征終了まで有効。装甲は回復なし。魔導シールドを先に消費。", color);
         m_ui.Draw();
     }
