@@ -69,6 +69,25 @@ Ready から依存関係を満たすものを優先度順に選ぶ。管理担�
 - 軽微な懸念は理由・影響・残手順をIssueで管理し、無関係な後続作業を不必要に止めない。依存・仕様承認・ユーザー判断は維持し、未検証を成功扱いにしない。
 - クラッシュ、データ破損、重大な不具合は再現と必要な回帰検証を優先する。重大リスクを残して速度だけを優先しない。
 
+### 既存回帰テストの実行（Windows x64 Debug）
+
+Visual Studio の C++ デスクトップ開発環境（MSVC v143、Windows SDK、MSBuild）で **x64 Native Tools Command Prompt** を開く。リポジトリのルートで、ProjectName/include に既存の DxLib と nlohmann/json.hpp があり、配布データと画像が ProjectName/resources に揃っていることを確認する。導入済みの依存を再取得する必要はない。
+
+次の順で実行し、各コマンド直後に `echo %ERRORLEVEL%` が 0 であることを確認する。ビルドに失敗した場合は古い exe を実行しない。
+
+```bat
+msbuild ProjectName\2DGameSample.sln /m /p:Configuration=Debug /p:Platform=x64
+call Tests\RunMovementTests.cmd
+msbuild ProjectName\project\BaseColliderTests.vcxproj /p:Configuration=Debug /p:Platform=x64
+.verification\BaseColliderTests.exe
+```
+
+- [移動テスト](../Tests/RunMovementTests.cmd) は MovementTests と BaseMotionTests を順番にビルド・実行し、失敗した時点で停止する。両方の PASS を確認する。
+- [テスト用プロジェクト](../ProjectName/project/BaseColliderTests.vcxproj) は本体の設定を取り込み、main.cpp をテストに差し替える。StageConfig → JsonValue → JsonIO のモジュールとヘッダーユニットは MSBuild が解決する。TestSuite を省略すると [BaseColliderTests](../Tests/BaseColliderTests.cpp) 全体が対象。最後の `PASS: real ColliderManager::Step` と終了コードを確認する。
+- 各 exe は .verification 直下、中間ファイルは .verification/collider-obj に置く。中間ファイルと実行用データを共有するため、テストのビルド・実行は直列で行う。製品の出力先にテスト exe を移さない。
+- BaseColliderTests は配布データを読み、試験用コピーを .verification/resources/data に作る。攻略記録は .verification/campaign-regression.json と .verification/攻略記録/campaign.json（保存失敗試験用の .tmp を含む）を使用する。本番の攻略記録は使わない。試験データ・ビルド成果物・Log.txt はコミット対象外。
+- 描画デバイスを初期化しないため、保存確認で Title を構築すると Log.txt に Title.png の読込失敗が残ることがある。異常系の試験では意図的な構築失敗・設定不足も記録される。終了コードと各検査の出力を確認し、画像表示の成否は実ゲームで別途検証する。
+
 ## レビュー対応
 
 - レビューへ無条件に同意せず、性能・可読性・保守性・拡張性・安全性を技術的に比較する。現在の規模で不要な抽象化は増やさない。

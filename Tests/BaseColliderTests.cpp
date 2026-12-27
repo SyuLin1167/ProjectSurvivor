@@ -396,9 +396,9 @@ void VerifyAutoAttack()
             catalog.Registered();
             objects.AddInitializedObject(enemy);
             for (int frame = 0; frame < 6 && enemy->Health() > 0; ++frame) objects.Update();
-            auto position = player->TakeKillPosition();
-            require(position.has_value() && !player->TakeKillPosition(), "Single kill event for every alpha type");
-            drops.Roll(*position);
+            const auto positions = player->TakeKillPositions();
+            require(positions.size() == 1 && player->TakeKillPositions().empty(), "Single kill event for every alpha type");
+            drops.Roll(positions.front());
             // 満タン中に拾える強化だけ取り除き、後で修理品が残っていることを確認する。
             drops.Collect(dt, *player, *base);
         }
@@ -466,10 +466,10 @@ void VerifyAutoAttack()
         require(killed.expired() && objects.GetObjForTag(object::ENEMY).size() == 1,
             "Lethal damage releases enemy through RefreshObjects");
         require(second->Health() == 30, "One attack hits one target only");
-        const auto experiencePosition = player->TakeKillPosition();
-        require(experiencePosition.has_value() && !player->TakeKillPosition(), "Kill feeds experience once in classic mode");
+        const auto experiencePositions = player->TakeKillPositions();
+        require(experiencePositions.size() == 1 && player->TakeKillPositions().empty(), "Kill feeds experience once in classic mode");
         object::ExperienceDrops experience;
-        experience.Add(*experiencePosition);
+        experience.Add(experiencePositions.front());
         experience.Update(1, player->Center());
         require(experience.Total() == 1, "Actual kill to magnetic experience pickup");
         dt = 3;
@@ -810,6 +810,9 @@ void VerifyStageEnd()
     // そのResultを保持してStart/Retry共通の実LoadingSceneを通し、2回目も同条件に戻す。
     std::filesystem::copy_file("ProjectName/resources/data/ProgressionConfig.json", files.GetDataDir() / "ProgressionConfig.json", std::filesystem::copy_options::overwrite_existing);
     const auto stagePath = files.GetDataDir() / "Phase1Config.json";
+    // 前回の描画なし試験で書き換えた実行用コピーを配布状態に戻す。
+    std::filesystem::copy_file("ProjectName/resources/data/Phase1Config.json", stagePath,
+        std::filesystem::copy_options::overwrite_existing);
     auto initialStage = files.jsonIO.Load(stagePath);
     require(stage::StageConfig::FromJson(initialStage).alphaCombat, "Shipped stage enables Alpha combat");
     // この遷移テストは描画デバイスを作らないため、試験用コピーだけを画像不要の比較設定にする。
@@ -1627,8 +1630,9 @@ void VerifyOffscreenSpawning()
     // 毎機会に敵を除去して上限見送りを避け、実生成時計の予約列を独立した期待値と照合する。
     for (const auto route : {"safe", "danger"}) for (int fps : {30,60,120})
     {
-        const std::vector<double> expected{3,5.5,8,10.5,13,15.5,18,20.5,22.5,24.5,26.5,28.5,
-            30.5,32.5,34.5,36.5,38.5,40.5,42.5,44.5,46.5,48,49.5,51,52.5,54,55.5,57,58.5,60};
+        // E5-04 第2区間の予約を百分の一秒単位で独立に計算する。
+        // 境界をまたいでも予約は動かさず、次の周期は予約時刻から決める。
+        int due = 300;
         dt = 1.0f / fps;
         object::ObjectManager objects;
         // 時刻検証だけは終端を延長し、終端までに接近不能な候補の正常な見送りと分離する。
@@ -1643,24 +1647,26 @@ void VerifyOffscreenSpawning()
         camera.SetWorldSize({world.WorldWidth, world.WorldHeight});
         camera.SetTarget(&tracking, true);
         camera.Update();
-        size_t opportunity = 0;
         for (int frame = 1; frame <= fps * 60; ++frame)
         {
             objects.Update();
             tracking = base->Center();
             camera.Update();
             if (!spawner.Update(dt, objects, *base, tracking)) continue;
-            require(opportunity < expected.size() && std::abs(double(frame)/fps - expected[opportunity]) < 0.001,
+            // 端数のある期限は、期限以上になる最初のフレームに限って成立する。
+            const int expectedFrame = (due * fps + 99) / 100;
+            require(frame == expectedFrame,
                 "Offscreen reservations persist across 20/45 second boundaries at every frame rate");
             const auto active = objects.GetObjForTag(object::ENEMY);
-            size_t expectedCount = 1;
-            if (expected[opportunity] >= 45) expectedCount = 2;
+            const size_t expectedCount = due >= 4400 ? 2 : 1;
             require(active.size() == expectedCount, "Offscreen opportunity uses approved spawn count");
-            ++opportunity;
+            if (due < 2000) due += 240;
+            else if (due < 4500) due += 192;
+            else due += 144;
             for (const auto& entry : active) std::dynamic_pointer_cast<object::Enemy>(entry)->TakeDamage(1000);
             objects.RefreshObjects();
         }
-        require(opportunity == expected.size(), "Offscreen schedule completes without extra boundary spawns");
+        require(due > 6000, "Offscreen schedule completes without extra boundary spawns");
         camera.ClearTarget(&tracking);
     }
     for (int limit : {10,12,20}) for (int fps : {30,60,120})
@@ -1979,7 +1985,23 @@ void VerifyExpeditionMap()
     using namespace expedition;
     using enum NodeKind;
     const auto& map = DefaultMap();
-    require(map.Find(map.Start()).next.size() == 2 && map.SectionCount() == 5, "Fixed five-section branching map");
+    // E5-02の全経路を、選択肢の表示順・合流先・終端まで照合する。
+    const std::array<std::vector<std::string>, 5> layers{{
+        {"departure"}, {"safe", "danger", "old2", "fog2"},
+        {"safe3", "danger3", "old3", "fog3"}, {"safe4", "danger4", "old4", "fog4"},
+        {"safe5", "danger5", "fog5"}
+    }};
+    require(map.Start() == "departure" && map.SectionCount() == 5, "Fixed five-section branching map");
+    for (size_t layer = 0; layer < layers.size(); ++layer)
+    for (const auto& id : layers[layer])
+    {
+        const auto& node = map.Find(id);
+        require(node.layer == static_cast<int>(layer), "Route belongs to expected section");
+        if (layer + 1 == layers.size())
+            require(node.next.empty(), "Final routes end the expedition");
+        else
+            require(node.next == layers[layer + 1], "Every route leads to the ordered next section");
+    }
     // 不明IDと空マップはatの標準例外で拒否し、独自の空確認を追加しない。
     for (bool emptyMap : {false, true})
     {
@@ -1994,17 +2016,17 @@ void VerifyExpeditionMap()
     }
     // ID順と配列順は独立。複数の親が同じ次ノードへ合流しても有効。
     const ExpeditionMap merge({
-        {"end", Battle, 2, {}, "End", "", {}},
-        {"root", Battle, 0, {"left", "right"}, "Root", "", {}},
-        {"left", Battle, 1, {"end"}, "Left", "", {}},
-        {"right", Battle, 1, {"end"}, "Right", "", {}}
+        {"end", Battle, 2, {}, "End", Terrain::PilgrimRoad, {}},
+        {"root", Battle, 0, {"left", "right"}, "Root", Terrain::PilgrimRoad, {}},
+        {"left", Battle, 1, {"end"}, "Left", Terrain::PilgrimRoad, {}},
+        {"right", Battle, 1, {"end"}, "Right", Terrain::PilgrimRoad, {}}
     }, "root");
     require(merge.SectionCount() == 3 && merge.Find("left").next[0] == "end", "DAG supports merge and unordered IDs");
     for (int invalid = 0; invalid < 5; ++invalid)
     {
         std::vector<MapNode> nodes{
-            {"root", Battle, 0, {"end"}, "Root", "", {}},
-            {"end", Battle, 1, {}, "End", "", {}}
+            {"root", Battle, 0, {"end"}, "Root", Terrain::PilgrimRoad, {}},
+            {"end", Battle, 1, {}, "End", Terrain::PilgrimRoad, {}}
         };
         if (invalid == 0) nodes[0].next = {"missing"};
         if (invalid == 1) nodes[1].next = {"root"};
@@ -2030,8 +2052,11 @@ void VerifyExpeditionMap()
         const auto& effect = state.CurrentNode().route;
         require(state.health == (std::min)(state.maxHealth, originalHp + effect.entryHeal), "Entry heal clamps to max HP");
         const auto config = state.BuildSpawnConfig(source);
-        require(config.limit == *effect.enemyLimit && config.offscreen && config.LimitAt(0) == 6 &&
-            config.LimitAt(20) == 8 && config.LimitAt(45) == *effect.enemyLimit, "Route controls final cap only");
+        // 第2区間の序盤・中盤はE5-04の区間表、終盤は経路固有の上限を使う。
+        const int finalLimit = std::string(route) == "safe" ? 10 : 12;
+        require(effect.enemyLimit == finalLimit && config.limit == finalLimit && config.offscreen &&
+            config.LimitAt(0) == 7 && config.LimitAt(20) == 9 && config.LimitAt(45) == finalLimit,
+            "Section two uses wave caps before the route cap");
         const float entered = state.health;
         rejected = false;
         try { state.Advance(route); } catch (const std::logic_error&) { rejected = true; }
@@ -2580,9 +2605,9 @@ void VerifyFinalBoss()
                 "Automatic boss hit includes growth, route and item multipliers");
             dt = 1.0f / fps;
             for (int frame = 0; frame < fps * 30 && !encounter.Defeated(); ++frame) objects.Update();
-            require(encounter.Defeated() && !boss->CanBeAttacked() && player->TakeKillPosition().has_value(),
+            require(encounter.Defeated() && !boss->CanBeAttacked() && player->TakeKillPositions().size() == 1,
                 "Automatic attack kills boss, disables Collider and emits one kill event");
-            require(!player->TakeKillPosition(), "Boss kill event is consumed once");
+            require(player->TakeKillPositions().empty(), "Boss kill event is consumed once");
             require(objects.GetObjForTag(object::ENEMY).size() == 1, "Boss removed from active manager while normal enemy remains");
             boss.reset();
             require(!releasedBoss.expired(), "Encounter keeps defeated HP fact until result decision");
