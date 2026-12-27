@@ -7,8 +7,8 @@
         { "periodScale": 1.00, "groupStart": 45, "groupSize": 2, "openingLimit": 6, "middleLimit": 8 },
         { "periodScale": 0.96, "groupStart": 44, "groupSize": 2, "openingLimit": 7, "middleLimit": 9 },
         { "periodScale": 0.92, "groupStart": 43, "groupSize": 2, "openingLimit": 8, "middleLimit": 10 },
-        { "periodScale": 0.88, "groupStart": 42, "groupSize": 2, "openingLimit": 9, "middleLimit": 10 },
-        { "periodScale": 0.84, "groupStart": 41, "groupSize": 2, "openingLimit": 10, "middleLimit": 11 }
+        { "periodScale": 0.88, "groupStart": 42, "groupSize": 2, "openingLimit": 9, "middleLimit": 11 },
+        { "periodScale": 0.84, "groupStart": 41, "groupSize": 2, "openingLimit": 10, "middleLimit": 12 }
     ],
     "balanceSet": "baseline",
     "candidate": {
