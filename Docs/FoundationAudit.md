@@ -1,5 +1,7 @@
 # Phase 0: 既存基盤の再利用調査（Issue #2）
 
+> 初期調査の履歴。以下のステータス・指示・構成は当時のもの。現在は [開発運用](DevelopmentWorkflow.md) と [現行構造](Architecture.md) を参照する。
+
 調査日: 2026-10-17 JST。対象: main `86fce548461ac8c2b5c72e81cedecf6c1196bd1f`（PR #25マージ後）。担当: 開発担当AI（単独）。
 本報告はソースの静的調査であり、新しいゲーム仕様の承認や動作保証ではない。初回成果は本書のみ。追加照合では[参照元の記録](UpstreamReference.md)、README、基盤のライセンス通知、取得依存物のGit除外設定を補足した。既存コード・ビルド設定・依存ライブラリ本体は変更しない。
 
@@ -54,7 +56,7 @@ ComponentManagerは`unordered_map<type_index, shared_ptr<ComponentBase>>`を走�
 | [AssetManager.ixx](../ProjectName/code/Asset/AssetManager/AssetManager.ixx)、[Graph.cpp](../ProjectName/code/Asset/Graph/Graph.cpp)、[Sound.cpp](../ProjectName/code/Asset/Sound/Sound.cpp)、[AudioSource.cpp](../ProjectName/code/Component/AudioSource/AudioSource.cpp) | 型別Asset取得、名前別画像/音ハンドル、再生。ロード完了の共有登録はPostToMain | AppCtxがAssetManager、Managerが型別Assetをunique_ptr所有。ハンドルの名前空間は全シーン共通。Graph等は明示削除/破棄でDxLib解放 | 再利用可能。音の多重再生・名前共有・失敗時の解放は実機未検証。Sound::DeleteHandleはmap項目を消さずDeleteSoundが消す |
 | [FileSystem.ixx](../ProjectName/include/MyLib/FileSystem/FileSystem.ixx)、[Loading.cpp](../ProjectName/include/MyLib/Loading/Loading.cpp)、[LoadingContext.ixx](../ProjectName/include/MyLib/Loading/LoadingContext.ixx) | exe相対の仮想パス、JSON/CSV、レベル順の非同期読み込み | LoadingContextはthread_local生ポインター、LoadingSceneがSet/Release。Loading破棄はキャンセルを立てrunner終了を待つ。ワーカーから捕捉したLoadingにPostToMain | 再利用可能。Map生成はLoadingContext必須。動的生成中の読み込み・キャンセル境界はR8 |
 | [SceneBase.ixx](../ProjectName/code/Scene/SceneBase/SceneBase.ixx)、[SceneManager.cpp](../ProjectName/code/Scene/SceneManager/SceneManager.cpp)、[LoadingScene.cpp](../ProjectName/code/Scene/LoadingScene/LoadingScene.cpp) / [ixx](../ProjectName/code/Scene/LoadingScene/LoadingScene.ixx) | stack最上位のみUpdate/Draw、Push/Replace/Pop/Quitを描画後に適用 | stackはshared_ptr。Replaceは次シーンを生成してから旧シーンをpop。LoadingSceneはholdScene/nextSceneを保持し読み込み中の寿命を延長 | 再利用可能。勝敗をSceneCmdへ変換するゲーム固有状態は追加。最後のPop後の空stack検査がなく、空にする使い方は要対処 |
-| [FrameRate.cpp](../ProjectName/code/GameSystem/FrameRate/FrameRate.cpp) / [ixx](../ProjectName/code/GameSystem/FrameRate/FrameRate.ixx)、[Jump.cpp](../ProjectName/code/Component/Jump/Jump.cpp) | 高精度時刻差を秒に変換。ObjectはdeltaTimeへのconst参照を保持 | FrameRateは静的Instance、Sceneより長命。固定ステップやdeltaTime上限はこの実装にない | 再利用可能＋小変更候補。Jump重力は毎フレーム定数加算。FPS非依存の保証は不明（R7） |
+| [FrameRate.cpp](../ProjectName/code/GameSystem/FrameRate/FrameRate.cpp) / [ixx](../ProjectName/code/GameSystem/FrameRate/FrameRate.ixx)、[Jump.cpp](https://github.com/SyuLin1167/ProjectSurvivor/blob/86fce548461ac8c2b5c72e81cedecf6c1196bd1f/ProjectName/code/Component/Jump/Jump.cpp) | 高精度時刻差を秒に変換。ObjectはdeltaTimeへのconst参照を保持 | FrameRateは静的Instance、Sceneより長命。固定ステップやdeltaTime上限はこの実装にない | 再利用可能＋小変更候補。Jump重力は毎フレーム定数加算。FPS非依存の保証は不明（R7） |
 | [Camera.cpp](../ProjectName/code/GameSystem/Camera/Camera.cpp) / [ixx](../ProjectName/code/GameSystem/Camera/Camera.ixx)、[Map.cpp](../ProjectName/code/Object/Map/Map.cpp) | 単一対象追従、画面1/3を基準、補間とワールド境界clamp、WorldToScreen。Mapがワールドサイズを設定 | Cameraは静的Instance、対象位置は非所有生ポインター。Player破棄時に一致する対象を解除。位置・サイズはシーンを越えて残る | 再利用可能＋小変更候補。複合追従/境界/再開始リセットは#3/#6。長距離精度・画面外性能は不明 |
 
 ### ロード・破棄時に維持すべき順序
@@ -67,7 +69,7 @@ Execution破棄はSceneManagerをresetしてからAppCtxをDeactivateし、Libra
 
 ## 3. 既存サンプルとMVPとの差
 
-根拠: [Player.cpp](../ProjectName/code/Object/Character/Player/Player.cpp)、[MoveWithKey.cpp](../ProjectName/code/Component/Move/MoveWithKey/MoveWithKey.cpp)、[Jump.cpp](../ProjectName/code/Component/Jump/Jump.cpp)、[Enemy.cpp](../ProjectName/code/Object/Character/Enemy/Enemy.cpp)、[Goal.ixx](../ProjectName/code/Object/Goal/Goal.ixx)。
+根拠: [Player.cpp](../ProjectName/code/Object/Character/Player/Player.cpp)、[MoveWithKey.cpp](../ProjectName/code/Component/Move/MoveWithKey/MoveWithKey.cpp)、[Jump.cpp](https://github.com/SyuLin1167/ProjectSurvivor/blob/86fce548461ac8c2b5c72e81cedecf6c1196bd1f/ProjectName/code/Component/Jump/Jump.cpp)、[Enemy.cpp](../ProjectName/code/Object/Character/Enemy/Enemy.cpp)、[Goal.ixx](https://github.com/SyuLin1167/ProjectSurvivor/blob/86fce548461ac8c2b5c72e81cedecf6c1196bd1f/ProjectName/code/Object/Goal/Goal.ixx)。
 
 | 対象 | 現在の実装 | MVPへ向けた区分・判断先 |
 |---|---|---|

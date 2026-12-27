@@ -1,5 +1,7 @@
 # Phase 0: ビルド・起動の基準調査（Issue #1）
 
+> 初期調査の履歴。以下のステータス・指示・構成は当時のもの。現在は [開発運用](DevelopmentWorkflow.md) と [現行構造](Architecture.md) を参照する。
+
 調査日: 2026-10-15 (Asia/Tokyo)。対象: main `cbdc755a6f8e21033cdd2641939efb4d2ff3512b`。
 作業ブランチ: `issue/1-baseline`。状態: **In Review / ユーザーによる主要操作確認済み、マージ承認待ち**。
 解消先: [#24](https://github.com/SyuLin1167/ProjectSurvivor/issues/24)。既存ソース、プロジェクト設定、setup.batは変更していない。
