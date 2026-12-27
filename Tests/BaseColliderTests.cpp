@@ -1573,7 +1573,7 @@ void VerifySectionWaves(const json& source)
     auto legacy = source;
     require(legacy.erase("sectionWaves") == 1, "Shipped spawn data includes the wave table");
     constexpr double scales[]{1.00, 0.96, 0.92, 0.88, 0.84};
-    constexpr int middle[]{8, 9, 10, 10, 11};
+    constexpr int middle[]{8, 9, 10, 11, 12}; // 移行前 c43eb2a の区間表
     for (const auto file : {"Pilgrim.json", "Cargo.json"})
     {
         const auto questData = io.Load(std::filesystem::path("ProjectName/resources/data/Quests") / file);
@@ -1624,7 +1624,7 @@ void VerifySectionWaves(const json& source)
     for (const auto& patch : {json{{"periodScale", 0}}, json{{"periodScale", true}},
         json{{"periodScale", (std::numeric_limits<double>::infinity)()}}, json{{"groupStart", -1}},
         json{{"groupStart", 61}}, json{{"groupSize", 1.5}}, json{{"groupSize", 3}},
-        json{{"openingLimit", 12}}, json{{"middleLimit", 21}}, json{{"middleLimit", 10.5}},
+        json{{"openingLimit", 13}}, json{{"middleLimit", 21}}, json{{"middleLimit", 10.5}},
         json{{"openingLimit", 0}}, json{{"openingLimt", 1}}})
     {
         invalid = source;
