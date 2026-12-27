@@ -3,6 +3,7 @@
 module Scene.Relay;
 import Scene.Play;
 import Expedition.MagicShield;
+import Expedition.ExpeditionMap;
 import Scene.Title;
 import Quest.QuestText;
 import UI.Button;
@@ -121,7 +122,7 @@ namespace scene
             const auto& route = node.route;
             if (m_selected && *m_selected == id)
                 DrawBox(x - 12, y - 15, x - 6, y + 35, GetColor(255, 212, 120), TRUE);
-            DrawString(x + 244, y, node.terrain.c_str(), header);
+            DrawString(x + 244, y, expedition::TerrainName(node.terrain), header);
             if (route.siteBonus.materials)
                 DrawFormatString(x + 338, y, plus, "%s 素材+%d（要納品）",
                     node.layer == 1 ? (route.siteBonus.index == 0 ? "近距離地点" : "遠距離地点") : "探索地点", route.siteBonus.materials);

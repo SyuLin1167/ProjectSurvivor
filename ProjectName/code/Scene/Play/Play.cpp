@@ -102,7 +102,8 @@ namespace scene
         m_player = new object::Player(world, initial);
         m_interceptor = {initial.Range * 0.6f, initial.Damage * 0.5f, initial.Interval * 1.5f};
         m_objManager->AddObject(m_player);
-        m_objManager->AddObject(new object::Map(world));
+        auto* map = new object::Map(world, m_expedition.CurrentNode().terrain);
+        m_objManager->AddObject(map);
         m_base = new object::MovingBase(world, m_expedition.health, m_expedition.maxHealth,
             m_expedition.IsFinalSection(), m_expedition.materials, m_expedition.startingShields, m_expedition.magicLevel,
             m_expedition.DriveMultiplier(), m_expedition.Section(), m_expedition.CurrentNode().route.siteBonus);
@@ -111,7 +112,7 @@ namespace scene
         if (world.alphaCombat)
         {
             m_drops.emplace(m_objManager->Colliders());
-            object::Map::LoadTiles();
+            map->LoadTiles();
             arcaneCaravan::Load();
             playerGuard::Load(); // 画像不要のclassic比較経路は維持する。
             alphaSprites::Load();
