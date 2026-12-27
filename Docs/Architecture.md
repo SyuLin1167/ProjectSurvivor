@@ -1,6 +1,6 @@
 # システム構造・更新順・所有権
 
-E5 終了時点（c20a7ac）の実装。根拠は [R1 調査 #141](https://github.com/SyuLin1167/ProjectSurvivor/issues/141)。段階的な分離後も以下の観測可能な順序を維持する。提案中のクラスを現存するものとして扱わない。
+E5 終了時点（c20a7ac）の構造に R3-02 の描画分離を反映。根拠は [R1 調査 #141](https://github.com/SyuLin1167/ProjectSurvivor/issues/141)。段階的な分離後も以下の観測可能な順序を維持する。提案中のクラスを現存するものとして扱わない。
 
 ## シーンと設定
 
@@ -26,6 +26,13 @@ Play → Result（最終成功・敗北） / Title（中断・生成失敗から
 5. 最終区間の終点では通常生成を止めて BossEncounter.Start を呼ぶ。既存敵は残る。生成失敗時は予約した Push より失敗待機が優先。それ以外の通常進行では EnemySpawner が更新済みカメラを使う。
 
 描画順はオブジェクト → 迎撃 → HUD値・表示矩形の計算 → 戦利品 → 経験値 → PlayHud → ボス／失敗表示 → 成長・区間 → ブースト → 探索。論理当たり判定と画像の表示範囲を区別する。
+
+### 描画の分担（R3-02）
+
+- Play::Draw が上記の重ね順を決める。DrawInterceptor は残秒が正の間だけ、車体中心と命中位置を画面座標へ変換する。攻撃・残秒の更新は UpdateInterceptor に残す。
+- PrepareHud は MakeHudValues と車体の表示矩形を組み合わせ、PlayHud::SetValues に渡す。最寄り敵は表示時だけ差分座標を取得する。HPバーの追従・画面外への対応は既存の PlayHud::Draw が担う。
+- DrawBossStatus は遭遇前のパネルを省き、生成失敗時はHPを読まず空の値を渡す。DrawExpeditionStatus は成長・区間について同フレームの表示値を渡す。名前の借用は呼び出し中に限る。
+- [UI.PlayHud](../ProjectName/code/UI/PlayHud/PlayHud.ixx) の DrawInterceptorBeam、DrawBossPanel、DrawExpeditionStatus が描画する。これらは Play を参照せず、敵や遠征状態を保持しない。
 
 ## 値の変更責務と寿命
 

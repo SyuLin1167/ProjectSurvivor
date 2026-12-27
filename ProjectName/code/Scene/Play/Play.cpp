@@ -9,7 +9,6 @@ import Scene.Title;
 import Scene.Result;
 import Scene.LevelUp;
 import Scene.Relay;
-import GameSystem.Window;
 import Scene.LoadingScene;
 import UI.PlayHud;
 import Object.ObjectManager;
@@ -174,7 +173,7 @@ namespace scene
             m_base->Center(), m_interceptor.Range, m_interceptor.Damage, m_interceptor.Interval, m_interceptRemaining, 1);
         if (hits.empty()) return {};
         const auto& target = hits.front();
-        m_beamTime = 0.14f;
+        m_beamTime = BeamDuration;
         m_impact = target->Center();
         if (target->Health() <= 0) return m_impact;
         return {};
@@ -185,14 +184,7 @@ namespace scene
         if (m_beamTime <= 0) return;
         const auto start = Camera::Instance().WorldToScreen(m_base->Center());
         const auto end = Camera::Instance().WorldToScreen(m_impact);
-        const int x = int(end.x), y = int(end.y);
-        const int radius = 5 + int((0.14f - m_beamTime) * 90);
-        const auto cyan = GetColor(48, 234, 255);
-        DrawLine(int(start.x), int(start.y), x, y, GetColor(10, 65, 110), 5);
-        DrawLine(int(start.x), int(start.y), x, y, cyan, 2);
-        DrawCircle(x, y, radius, cyan, FALSE, 2);
-        DrawLine(x - 5, y, x + 5, y, 0xffffff, 2);
-        DrawLine(x, y - 5, x, y + 5, 0xffffff, 2);
+        ui::DrawInterceptorBeam(start, end, BeamDuration - m_beamTime);
     }
 
     SceneCmd Play::Update()
@@ -277,10 +269,8 @@ namespace scene
         return next;
     }
 
-    void Play::Draw()
+    void Play::PrepareHud()
     {
-        m_objManager->Draw();
-        DrawInterceptor();
         // 初回描画も含め、そのPlayの実値を読む。共有・静的なHUD状態を残さない。
         const auto result = m_stage.ResultValue();
         auto hud = ui::MakeHudValues(m_base->Health(), result.progress,
@@ -292,39 +282,40 @@ namespace scene
         shape::Rect bounds{topLeft, m_base->Size()};
         if (m_useCaravanArt) bounds = arcaneCaravan::VisualBounds(topLeft, m_base->Size());
         m_hud.SetValues(hud, bounds);
-        if (m_drops) m_drops->DrawField();
-        m_experience.DrawField();
-        m_hud.Draw();
+    }
+
+    void Play::DrawBossStatus() const
+    {
+        // 出現前はパネルなし。生成失敗時には敵が存在しないためHPを取得しない。
         if (m_boss && m_boss->Started())
         {
-            // 通常HUDの右側に専用表示。失敗時も同じ位置で復帰操作を知らせる。
-            const int x = int(Window::GetWindowData()->SIZE.x) - 600;
-            DrawBox(x - 12, 12, x + 580, 116, GetColor(30, 20, 25), TRUE);
-            if (m_boss->Failed())
-            {
-                DrawString(x, 24, "BOSS SPAWN FAILED", GetColor(255, 160, 100));
-                DrawString(x, 58, "No safe position. Press R to return to Title.", GetColor(255, 255, 255));
-            }
-            else
-            {
-                DrawString(x, 24, "BOSS BATTLE - DEFEND THE CARAVAN", GetColor(255, 180, 55));
-                DrawFormatString(x, 52, GetColor(255, 255, 255), "BOSS HP %.0f / %.0f", m_boss->Health(), m_boss->MaxHealth());
-                DrawBox(x, 82, x + 560, 104, GetColor(70, 40, 45), TRUE);
-                const int fill = int((m_boss->Health() / m_boss->MaxHealth()) * 560);
-                DrawBox(x, 82, x + fill, 104, GetColor(220, 55, 70), TRUE);
-            }
+            std::optional<ui::BossHealth> health;
+            if (!m_boss->Failed())
+                health = ui::BossHealth{m_boss->Health(), m_boss->MaxHealth()};
+            ui::DrawBossPanel(health);
         }
-        const int growthY = int(Window::GetWindowData()->SIZE.y) - 58;
-        DrawFormatString(18, growthY, GetColor(90,220,255), "TOTAL XP: %llu",
-            static_cast<unsigned long long>(m_expedition.growth.TotalXp()));
-        DrawFormatString(480, growthY, GetColor(230,230,230), "SECTION %d / %d   %s",
+    }
+
+    void Play::DrawExpeditionStatus() const
+    {
+        const auto& growth = m_expedition.growth;
+        ui::DrawExpeditionStatus({growth.Level(), growth.TotalXp(), growth.Xp(), growth.NextRequired()},
             m_expedition.Section(), m_expedition.SectionCount(), m_expedition.CurrentNode().name.c_str());
-        if (m_expedition.growth.Level() == progression::MaxLevel)
-            DrawFormatString(180, growthY, GetColor(90,220,255), "Lv.%d MAX", progression::MaxLevel);
-        else
-            DrawFormatString(180, growthY, GetColor(90,220,255), "Lv.%d  NEXT %llu / %llu",
-                m_expedition.growth.Level(), static_cast<unsigned long long>(m_expedition.growth.Xp()),
-                static_cast<unsigned long long>(m_expedition.growth.NextRequired()));
+    }
+
+    void Play::Draw()
+    {
+        // ワールドと迎撃を先に描き、ドロップと画面UIをその上に重ねる。
+        m_objManager->Draw();
+        DrawInterceptor();
+        PrepareHud();
+        if (m_drops) m_drops->DrawField();
+        m_experience.DrawField();
+
+        // 探索表示は通常HUDの背景板を共有するため最後に描く。
+        m_hud.Draw();
+        DrawBossStatus();
+        DrawExpeditionStatus();
         if (m_drops) m_drops->DrawStatus(m_player->BoostSeconds());
         m_base->DrawExploration(ui::PlayHudPanel(m_showNearestEnemy));
     }

@@ -49,7 +49,7 @@ export namespace scene
         SceneCmd Update() override;
 
         /// <summary>
-        /// 描画処理
+        /// ワールド、迎撃、ドロップ、HUD、探索表示の描画順を制御する。
         /// </summary>
         void Draw() override;
 
@@ -80,14 +80,24 @@ export namespace scene
         StageState m_stage;
         object::EnemySpawner m_spawner;
         std::optional<object::BossEncounter> m_boss; // 最終区間だけ存在。遠征値や保存へ持ち越さない。
-        // Playerと拠点はPlayの終了までObjectManagerに登録され、途中除去されない。
         // 初期設定から区間ごとに生成。経路倍率、成長、ブーストは適用しない。
         combat::PlayerAttackConfig m_interceptor{};
         double m_interceptRemaining{};
+        static constexpr float BeamDuration = 0.14f; // 迎撃の表示秒数
         float m_beamTime{};
         math::Vector2f m_impact{};
+        /// <summary>迎撃と表示時間を進める。敵の更新より前に呼ぶ。</summary>
+        /// <returns>迎撃で撃破した場合のみ、報酬用のワールド座標。</returns>
         std::optional<math::Vector2f> UpdateInterceptor();
+        /// <summary>迎撃の表示期間中だけ両端を画面座標に変換する。</summary>
         void DrawInterceptor() const;
+        /// <summary>当該フレームの車体表示矩形とHUD値を描画用に設定する。</summary>
+        void PrepareHud();
+        /// <summary>遭遇状態に応じてボスHPまたは復帰案内を表示する。</summary>
+        void DrawBossStatus() const;
+        /// <summary>成長と現在区間の表示値を画面下部の描画に渡す。</summary>
+        void DrawExpeditionStatus() const;
+        // Playerと拠点はPlayの終了までObjectManagerに登録され、途中除去されない。
         object::Player* m_player;
         object::MovingBase* m_base;
         std::optional<object::CombatDrops> m_drops;

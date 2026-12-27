@@ -78,6 +78,56 @@ namespace ui
         if (IsVisible()) DrawStageStatus(m_health, m_maxHealth, m_progress, static_cast<int>(m_pos.x), static_cast<int>(m_pos.y));
     }
 
+    void DrawInterceptorBeam(math::Vector2f start, math::Vector2f end, float elapsed)
+    {
+        // 命中からの経過に合わせて、着弾点の輪だけを広げる。
+        const int x = int(end.x), y = int(end.y);
+        const int radius = 5 + int(elapsed * 90);
+        const auto cyan = GetColor(48, 234, 255);
+        DrawLine(int(start.x), int(start.y), x, y, GetColor(10, 65, 110), 5);
+        DrawLine(int(start.x), int(start.y), x, y, cyan, 2);
+        DrawCircle(x, y, radius, cyan, FALSE, 2);
+        DrawLine(x - 5, y, x + 5, y, 0xffffff, 2);
+        DrawLine(x, y - 5, x, y + 5, 0xffffff, 2);
+    }
+
+    void DrawBossPanel(std::optional<BossHealth> health)
+    {
+        // 通常HUDの右側に専用表示。失敗時も同じ位置で復帰操作を知らせる。
+        const int x = int(gameSystem::Window::GetWindowData()->SIZE.x) - 600;
+        DrawBox(x - 12, 12, x + 580, 116, GetColor(30, 20, 25), TRUE);
+        if (!health)
+        {
+            DrawString(x, 24, "BOSS SPAWN FAILED", GetColor(255, 160, 100));
+            DrawString(x, 58, "No safe position. Press R to return to Title.", GetColor(255, 255, 255));
+        }
+        else
+        {
+            DrawString(x, 24, "BOSS BATTLE - DEFEND THE CARAVAN", GetColor(255, 180, 55));
+            DrawFormatString(x, 52, GetColor(255, 255, 255), "BOSS HP %.0f / %.0f", health->current, health->maximum);
+            DrawBox(x, 82, x + 560, 104, GetColor(70, 40, 45), TRUE);
+            const int fill = int((health->current / health->maximum) * 560);
+            DrawBox(x, 82, x + fill, 104, GetColor(220, 55, 70), TRUE);
+        }
+    }
+
+    void DrawExpeditionStatus(const GrowthValues& growth, int section, int sectionCount, const char* name)
+    {
+        // 画面下端の同じ行に累計・区間・レベルを従来の順で重ねる。
+        const int growthY = int(gameSystem::Window::GetWindowData()->SIZE.y) - 58;
+        DrawFormatString(18, growthY, GetColor(90,220,255), "TOTAL XP: %llu",
+            growth.totalXp);
+        DrawFormatString(480, growthY, GetColor(230,230,230), "SECTION %d / %d   %s",
+            section, sectionCount, name);
+        // NextRequired が 0 になる上限では次の必要量を表示しない。
+        if (growth.nextRequired == 0)
+            DrawFormatString(180, growthY, GetColor(90,220,255), "Lv.%d MAX", growth.level);
+        else
+            DrawFormatString(180, growthY, GetColor(90,220,255), "Lv.%d  NEXT %llu / %llu",
+                growth.level, growth.xp,
+                growth.nextRequired);
+    }
+
     void PlayHud::Draw()
     {
         if (!IsVisible()) return;
