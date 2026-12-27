@@ -2,6 +2,7 @@
 import Quest.QuestCatalog;
 import Expedition.MagicShield;
 import Object.EnemySpawner;
+import Object.MovingBase;
 import MyLib.File.JsonIO;
 import Expedition.ExpeditionMap;
 import Progression.ProgressionState;
@@ -11,7 +12,7 @@ import <string>;
 
 export namespace expedition
 {
-    // 遠征内の試作値。最終区間の帰還報酬は従来の2回を別に扱う。
+    // 遠征内の固定費用・効果量。最終区間の帰還報酬は従来の2回を別に扱う。
     inline constexpr int shieldCost = 1;
     inline constexpr int shieldHits = 2;
     inline constexpr int armorCost = 2;
@@ -40,6 +41,15 @@ export namespace expedition
         { Purchase::Save, "素材温存", 0 }
     };
 
+    /// <summary>選択時点の見積もり。名前と理由は静的文字列を借用し、残高は購入可能時のみ使用する。</summary>
+    struct PurchaseQuote
+    {
+        const char* name;
+        int cost;
+        int balance;
+        const char* unavailable; // 選択可能ならnullptr。
+    };
+
     static_assert(shieldCost > 0 && shieldHits > 0);
 
     /// <summary>遠征中だけ存続する値。シーンやゲームオブジェクトへの参照を持たない。</summary>
@@ -53,7 +63,7 @@ export namespace expedition
         int materials{}; // 納品済みのみ。未納品分は区間内にとどめる。
         int startingShields{}; // 出発確定で予約し、区間開始時に消費する。
         quest::QuestConfig quest; // 出発時の依頼定義。区間間でHP効果を再適用しない。
-        progression::ProgressionState growth; // Lv・XP・保留・4強化の唯一の所有先。
+        progression::ProgressionState growth; // Lv・XP・保留・能力強化の唯一の所有先。
         float health, maxHealth; // 区間境界のHP。Play中の実値はMovingBaseが管理する。
 
         /// <summary>検証済み依頼から新規遠征を開始し、ルートも開始地点へ戻す。</summary>
@@ -76,21 +86,41 @@ export namespace expedition
         /// <returns>終端ノードならtrue。</returns>
         bool IsFinalSection() const { return CurrentNode().next.empty(); }
 
-        const Offer& Lookup(Purchase type) const
+        /// <summary>区間開始条件を組み立て、予約済みの一時防御だけを消費する。</summary>
+        /// <returns>現在の経路に限って適用する車体生成値。</returns>
+        object::CaravanStart TakeCaravanStart()
         {
-            for (const auto& offer : offers)
-                if (offer.type == type) return offer;
-            throw std::logic_error("Unknown purchase");
+            const auto& node = CurrentNode();
+            object::CaravanStart start{
+                .carry = {health, maxHealth, materials},
+                .shields = startingShields,
+                .magicLevel = magicLevel,
+                .driveMultiplier = DriveMultiplier(),
+                .section = Section(),
+                .finalSection = IsFinalSection(),
+                .bonus = node.route.siteBonus
+            };
+            startingShields = 0;
+            return start;
         }
 
-        const char* Unavailable(Purchase type) const
+        /// <summary>中継表示と出発確定で同じ価格・購入制限・決済後残高を求める。素材は変更しない。</summary>
+        /// <param name="type">温存を含む一つの候補。</param>
+        /// <returns>上限到達を素材不足より優先した見積もり。</returns>
+        PurchaseQuote Quote(Purchase type) const
         {
-            if (type == Purchase::Armor && armorLevel >= armorLimit) return "最大Lv";
-            if (type == Purchase::Magic && magicLevel >= MagicShield::limit) return "最大Lv";
-            if (type == Purchase::Interceptor && interceptor) return "最大Lv";
-            if (type == Purchase::Drive && driveLevel >= driveLimit) return "最大Lv";
-            if (materials < Lookup(type).cost) return "素材不足";
-            return nullptr;
+            for (const auto& offer : offers)
+            {
+                if (offer.type != type) continue;
+                const int cost = offer.cost;
+                const bool capped = (type == Purchase::Armor && armorLevel >= armorLimit)
+                    || (type == Purchase::Magic && magicLevel >= MagicShield::limit)
+                    || (type == Purchase::Interceptor && interceptor)
+                    || (type == Purchase::Drive && driveLevel >= driveLimit);
+                const char* reason = capped ? "最大Lv" : (materials < cost ? "素材不足" : nullptr);
+                return {offer.name, cost, materials - cost, reason};
+            }
+            throw std::logic_error("Unknown purchase");
         }
 
         /// <summary>接続先を選択して進入報酬を一度適用する。不正な選択では状態を変更しない。</summary>
@@ -103,9 +133,10 @@ export namespace expedition
             if (health <= 0 || std::find(links.begin(), links.end(), target) == links.end())
                 throw std::logic_error("Expedition: selected node is not an available connection");
             const auto& next = DefaultMap().Find(target);
-            if (Unavailable(choice)) throw std::logic_error("Unavailable purchase");
+            const auto quote = Quote(choice);
+            if (quote.unavailable) throw std::logic_error("Unavailable purchase");
             m_currentNode = next.id;
-            materials -= Lookup(choice).cost;
+            materials = quote.balance;
             startingShields = choice == Purchase::Shield ? shieldHits : 0;
             if (choice == Purchase::Drive) ++driveLevel;
             if (choice == Purchase::Interceptor) interceptor = true;

@@ -110,10 +110,7 @@ namespace scene
         m_objManager->AddObject(m_player);
         auto* map = new object::Map(world, m_expedition.CurrentNode().terrain);
         m_objManager->AddObject(map);
-        m_base = new object::MovingBase(world, m_expedition.health, m_expedition.maxHealth,
-            m_expedition.IsFinalSection(), m_expedition.materials, m_expedition.startingShields, m_expedition.magicLevel,
-            m_expedition.DriveMultiplier(), m_expedition.Section(), m_expedition.CurrentNode().route.siteBonus);
-        m_expedition.startingShields = 0;
+        m_base = new object::MovingBase(world, m_expedition.TakeCaravanStart());
         m_objManager->AddObject(m_base);
         if (world.alphaCombat)
         {
@@ -154,9 +151,10 @@ namespace scene
     expedition::ExpeditionState Play::Snapshot() const
     {
         auto state = m_expedition;
-        state.health = m_base->Health();
-        state.materials = m_base->Materials();
-        state.maxHealth = m_base->MaxHealth();
+        const auto carry = m_base->CarryOver();
+        state.health = carry.health;
+        state.materials = carry.materials;
+        state.maxHealth = carry.maxHealth;
         return state;
     }
 
