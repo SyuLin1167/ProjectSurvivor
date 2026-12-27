@@ -1816,6 +1816,69 @@ void VerifyExperienceDrops()
     std::cout << "PASS: experience magnet, pickup, pause, cap and fresh trial\n";
 }
 
+/// <summary>強化の仮表示と選択後の一致、実攻撃の境界・対象数・待ち時間を確認する。</summary>
+void VerifyAbilityPreview()
+{
+    using progression::Upgrade;
+    progression::ProgressionState growth(progression::Config{});
+    growth.AddExperience(200);
+    for (auto choice : {Upgrade::Movement, Upgrade::AttackSpeed, Upgrade::Targets, Upgrade::Targets,
+        Upgrade::Range, Upgrade::Range, Upgrade::Movement, Upgrade::Movement, Upgrade::Range})
+    {
+        const auto pending = growth.Pending();
+        const auto rank = growth.Rank(choice);
+        const auto count = growth.TargetCount(true);
+        const auto range = growth.AttackRange(160, 0.8f, true);
+        const auto multiplier = growth.Multiplier(choice, 1);
+        require(growth.Pending() == pending && growth.Rank(choice) == rank, "Preview does not commit growth");
+        require(growth.Select(choice), "Expected upgrade remains available");
+        if (choice == Upgrade::Targets) require(count == growth.TargetCount(), "Preview matches target count");
+        else require(multiplier == growth.Multiplier(choice), "Preview matches selected multiplier");
+        if (choice == Upgrade::Range)
+            require(range == growth.AttackRange(160, 0.8f) && range == 160 * (1 + 0.20f * (rank + 1)) * 0.8f,
+                "Range preview uses combat multiplication order");
+    }
+    require(growth.TargetCount() == 3 && growth.Rank(Upgrade::Range) == 3 &&
+        !growth.Select(Upgrade::Targets) && !growth.Select(Upgrade::Range), "Capped candidates stay excluded");
+
+    auto& dt = const_cast<float&>(gameSystem::FrameRate::GetDeltaTime());
+    const auto savedDt = dt;
+    object::ObjectManager objects;
+    auto world = ReadStageConfig();
+    auto* player = new object::Player(world, combat::PlayerAttackConfig{200, 10, 0.5f});
+    objects.AddObject(player);
+    const auto config = combat::EnemyConfig::FromJson(
+        gameSystem::AppCtx::FileSystem().jsonIO.Load("ProjectName/resources/data/EnemyConfig.json"));
+    std::vector<object::Enemy*> enemies;
+    for (float distance : {100.f, 220.f, 256.f, 257.f})
+    {
+        auto* enemy = new object::Enemy(world.PlayerCenter + math::Vector2f{distance, 0}, config);
+        objects.AddObject(enemy);
+        enemies.push_back(enemy);
+    }
+    objects.InitBeforeUpdate();
+    player->GetReferenceObject([&](uint32_t tag) { return objects.GetObjForTag(tag); });
+    // 敵を移動させずPlayerだけを進め、初撃直後に間隔を短縮する。
+    dt = 0;
+    player->Update();
+    player->ApplyProgression(growth, 1, 0.8f);
+    player->ApplyProgression(growth, 1, 0.8f);
+    dt = 0.43f;
+    player->Update();
+    require(enemies[0]->Health() == 20 && enemies[1]->Health() == 30, "No early shot after interval change");
+    dt = 0.005f;
+    player->Update();
+    require(enemies[0]->Health() == 10 && enemies[1]->Health() == 20 && enemies[2]->Health() == 20 &&
+        enemies[3]->Health() == 30, "Shortened cooldown hits three distinct targets through the inclusive boundary");
+    // 経路補正を外して四体すべてを射程に入れても、同じ敵を重ねて攻撃しない。
+    player->ApplyProgression(growth);
+    dt = player->AttackInterval();
+    player->Update();
+    require(enemies[1]->Health() == 10 && enemies[2]->Health() == 10 && enemies[3]->Health() == 30 &&
+        player->TakeKillPositions().size() == 1, "Four in range still yield only three distinct hits");
+    dt = savedDt;
+}
+
 /// <summary>成長の保留・候補・能力反映と、入れ子の描画／Pop寿命を確認する。</summary>
 void VerifyProgression()
 {
@@ -1880,6 +1943,7 @@ void VerifyProgression()
         require(rejected, "Invalid curve increment rejected without coercion");
     }
     ActivateTestContext();
+    VerifyAbilityPreview();
     object::ObjectManager objects;
     auto world = ReadStageConfig();
     object::Player* player = new object::Player(world, combat::PlayerAttackConfig{160, 10, 0.5f});
@@ -1890,7 +1954,7 @@ void VerifyProgression()
     player->ApplyProgression(state);
     require(std::abs(player->AttackDamage() - baseDamage * 1.2f) < 0.001f, "Growth damage");
     require(std::abs(player->AttackInterval() - baseInterval / 1.15f) < 0.001f, "Growth attack speed");
-    require(std::abs(player->pData.moveSpeed.x - world.PlayerSpeed * 1.1f) < 0.001f, "Existing movement speed updated");
+    require(std::abs(player->MoveSpeed().x - world.PlayerSpeed * 1.1f) < 0.001f, "Existing movement speed updated");
     player->BoostAttack();
     player->ApplyProgression(state);
     require(std::abs(player->AttackDamage() - baseDamage * 1.2f * 1.5f) < 0.001f, "Growth then temporary boost without compounding");
@@ -1903,7 +1967,7 @@ void VerifyProgression()
     require(std::abs(player->AttackDamage() - baseDamage * 1.2f * 1.5f) < 0.001f,
         "Leaving danger removes route multiplier without removing growth or item");
     object::ExperienceDrops drops;
-    drops.SetMagnetRadius(object::ExperienceDrops::MagnetRadius * state.Multiplier(Upgrade::Magnet));
+    drops.SetMagnetRadius(state.MagnetRadius(object::ExperienceDrops::MagnetRadius));
     drops.Add({190, 0});
     drops.Update(1, {});
     require(drops.TakeExperience() == 1 && drops.TakeExperience() == 0 && drops.Total() == 1, "Magnet growth and one-time XP transfer");
@@ -3003,7 +3067,7 @@ void VerifyPlayerGuardMotion()
             require(player->MotionFrame() == 0, "Restart begins at first Walk frame");
             tick({0,0});
         }
-        require(player->pData.size.x == 32 && player->pData.size.y == 32, "Visual upgrade preserves Collider size");
+        require(player->Size().x == 32 && player->Size().y == 32, "Visual upgrade preserves Collider size");
     }
     // 描画中心+アンカー差がCollider下辺中央に一致。全方向で同じ補正を利用する。
     const auto center = playerGuard::DrawCenter({100,200}, {32,32});

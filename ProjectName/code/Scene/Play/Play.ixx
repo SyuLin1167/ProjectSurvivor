@@ -73,7 +73,7 @@ export namespace scene
         /// @param world 検証済みのステージ設定。
         /// @param state 今回の遠征値。
         Play(const stage::StageConfig& world, expedition::ExpeditionState state);
-        /// <summary>成長の再適用を予約し、経路補正後の基礎射程を選択画面へ渡す。</summary>
+        /// <summary>成長の再適用を予約し、基礎射程と経路倍率を別々に選択画面へ渡す。</summary>
         /// <returns>呼び出し側が即時に返すか、生成後まで保留する選択画面の追加要求。</returns>
         CmdPush RequestLevelUp();
         /// <summary>オブジェクト更新後に終了を確定し、最終成功時のみ攻略記録を更新する。</summary>

@@ -76,16 +76,15 @@ namespace object
 
     void Player::ApplyProgression(const progression::ProgressionState& growth, float routeMultiplier, float rangeMultiplier)
     {
-        using progression::Upgrade;
         // 成長の再選択時にも基礎値から計算する。ルート倍率を成長状態に保存・累乗しない。
         // ドロップ強化の1.5倍はAttackDamageで最後に適用し、時間切れでも区間倍率は残す。
-        m_attack.Damage = m_baseAttack.Damage * growth.Multiplier(Upgrade::Damage) * routeMultiplier;
+        m_attack.Damage = growth.Damage(m_baseAttack.Damage, routeMultiplier);
         m_targetCount = growth.TargetCount();
-        m_attack.Range = m_baseAttack.Range * growth.Multiplier(Upgrade::Range) * rangeMultiplier;
-        m_attack.Interval = m_baseAttack.Interval / growth.Multiplier(Upgrade::AttackSpeed);
+        m_attack.Range = growth.AttackRange(m_baseAttack.Range, rangeMultiplier);
+        m_attack.Interval = growth.AttackInterval(m_baseAttack.Interval);
         // 短縮後の間隔より長い待ち時間を残さず、即時追加攻撃も発生させない。
         m_attackRemaining = (std::min)(m_attackRemaining, double(m_attack.Interval));
-        const float speed = m_stageConfig.PlayerSpeed * growth.Multiplier(Upgrade::Movement);
+        const float speed = growth.MoveSpeed(m_stageConfig.PlayerSpeed);
         pData.moveSpeed = {speed, speed};
         m_move->SetSpeed(pData.moveSpeed);
     }

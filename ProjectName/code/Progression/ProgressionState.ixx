@@ -74,7 +74,46 @@ export namespace progression
             }
         }
         int Rank(Upgrade upgrade) const { return m_ranks.at(static_cast<size_t>(upgrade)); }
-        int TargetCount() const { return 1 + Rank(Upgrade::Targets); }
+        /// <summary>攻撃弾数は倍率を使わず、基礎の一体に取得段階を加える。</summary>
+        /// <param name="preview">提示候補の取得後を表示する場合だけtrue。</param>
+        /// <returns>一度に攻撃できる異なる敵の数（体）。</returns>
+        int TargetCount(bool preview = false) const
+        {
+            const int rank = Rank(Upgrade::Targets);
+            return 1 + rank + (preview && rank < MaxTargetRank ? 1 : 0);
+        }
+
+        /// <summary>経路補正までの威力を求める。一時ブーストは攻撃時にPlayerが適用する。</summary>
+        /// <param name="base">基礎威力。</param>
+        /// <param name="route">現在の区間の攻撃倍率。</param>
+        /// <returns>一体あたりのダメージ（HP）。</returns>
+        float Damage(float base, float route) const { return base * Multiplier(Upgrade::Damage) * route; }
+
+        /// <summary>攻撃速度倍率で基礎間隔を割る。攻撃待ちの更新はPlayerが行う。</summary>
+        /// <param name="base">基礎間隔（秒）。</param>
+        /// <returns>強化後の攻撃間隔（秒）。</returns>
+        float AttackInterval(float base) const { return base / Multiplier(Upgrade::AttackSpeed); }
+
+        /// <summary>射程境界を維持するため、表示も戦闘も成長を掛けてから経路倍率を掛ける。</summary>
+        /// <param name="base">補正前の射程（u）。</param>
+        /// <param name="route">現在の区間の射程倍率。</param>
+        /// <param name="preview">提示候補の取得後を表示する場合だけtrue。</param>
+        /// <returns>プレイヤー中心からの射程（u）。</returns>
+        float AttackRange(float base, float route, bool preview = false) const
+        {
+            const int extra = preview && Rank(Upgrade::Range) < MaxRangeRank ? 1 : 0;
+            return base * Multiplier(Upgrade::Range, extra) * route;
+        }
+
+        /// <summary>区間の基礎移動速度に遠征成長を反映する。</summary>
+        /// <param name="base">基礎速度（u/秒）。</param>
+        /// <returns>移動コンポーネントに渡す速度（u/秒）。</returns>
+        float MoveSpeed(float base) const { return base * Multiplier(Upgrade::Movement); }
+
+        /// <summary>経験値の吸引半径に遠征成長を反映する。</summary>
+        /// <param name="base">基礎吸引半径（u）。</param>
+        /// <returns>経験値の移動開始半径（u）。</returns>
+        float MagnetRadius(float base) const { return base * Multiplier(Upgrade::Magnet); }
 
         // 全種類を高々一巡する。上限到達分を飛ばし、残りが少なければその件数だけ返す。
         std::vector<Upgrade> Choices() const

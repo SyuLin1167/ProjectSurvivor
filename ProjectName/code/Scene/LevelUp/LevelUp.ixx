@@ -14,8 +14,9 @@ export namespace scene
     public:
         /// <summary>Playの成長状態から候補数分のボタンを生成する。</summary>
         /// <param name="growth">下位Playの試行内状態。</param>
-        /// <param name="baseRange">強化前の基礎射程（u）。</param>
-        explicit LevelUp(progression::ProgressionState& growth, float baseRange);
+        /// <param name="baseRange">未補正の基礎射程（u）。</param>
+        /// <param name="routeRange">現在区間の射程倍率。表示値にだけ適用する。</param>
+        explicit LevelUp(progression::ProgressionState& growth, float baseRange, float routeRange);
         /// <summary>背景シーンを背面に描く。</summary>
         /// <returns>常にtrue。</returns>
         bool DrawsBelow() const override { return true; }
