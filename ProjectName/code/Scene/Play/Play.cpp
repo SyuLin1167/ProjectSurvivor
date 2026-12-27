@@ -72,10 +72,9 @@ namespace scene
         {
             auto& files = AppCtx::FileSystem();
             const auto data = files.jsonIO.Load(files.GetDataDir() / "EnemyConfig");
-            auto spawnData = files.jsonIO.Load(files.GetDataDir() / "EnemySpawnConfig");
+            const auto spawnData = files.jsonIO.Load(files.GetDataDir() / "EnemySpawnConfig");
             // classic/C1では配分を上書きしない。区間開始時だけ確定し、更新へ依頼判定を持ち込まない。
-            auto spawn = state.BuildSpawnConfig(spawnData);
-            spawn.relaxedOpening = world.relaxedOpening && state.Section() == 1;
+            const auto spawn = state.BuildSpawnConfig(spawnData, world.relaxedOpening);
             const auto& order = state.EnemyRoster(world.alphaCombat, spawn);
             return object::EnemySpawner(spawn,
                 combat::EnemyConfig::FromJson(data), {world.WorldWidth, world.WorldHeight},

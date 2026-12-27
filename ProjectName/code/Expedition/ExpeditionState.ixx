@@ -154,26 +154,18 @@ export namespace expedition
 
         /// <summary>依頼設定から区間の上限と出現間隔を毎回組み立てる。</summary>
         /// <param name="source">既存の基本EnemySpawnConfig JSON。</param>
-        /// <returns>生成器へ渡す検証済み設定。初回待機・候補・個体性能は維持する。</returns>
-        object::EnemySpawnConfig BuildSpawnConfig(const json& source) const
+        /// <param name="relaxedOpening">ステージの序盤緩和指定。最初の区間でだけ有効。</param>
+        /// <returns>依頼・区間・経路を反映し、生成器に渡せる設定。</returns>
+        object::EnemySpawnConfig BuildSpawnConfig(const json& source, bool relaxedOpening = false) const
         {
-            auto config = quest.BuildSpawnConfig(source);
+            const int section = Section();
+            auto config = quest.BuildSpawnConfig(source, section);
             const auto& route = CurrentNode().route;
-            if (config.offscreen)
-            {
-                // 基礎周期への倍率、複数生成開始秒、生成数、20秒未満・45秒未満の上限。
-                // 最終上限は依頼・経路を優先し、旧道の周期補正は別に一度だけ掛ける。
-                static constexpr object::EnemySpawnConfig::Wave waves[] = {
-                    {1.00, 45, 2, 6,  8},
-                    {0.96, 44, 2, 7,  9},
-                    {0.92, 43, 2, 8, 10},
-                    {0.88, 42, 2, 9, 11},
-                    {0.84, 41, 2, 10, 12},
-                };
-                config.wave = waves[Section() - 1];
-                if (route.enemyLimit) config.limit = *route.enemyLimit;
-            }
+            config.relaxedOpening = relaxedOpening && section == 1;
+            // 段階上限はLimitAtで最終枠数と比較する。経路倍率は予約周期に一度だけ使う。
+            if (config.offscreen && route.enemyLimit) config.limit = *route.enemyLimit;
             config.intervalMultiplier = route.intervalMultiplier;
+            config.Validate();
             return config;
         }
 
