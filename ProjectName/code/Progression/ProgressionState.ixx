@@ -7,26 +7,79 @@ import <cstdint>;
 import <stdexcept>;
 import <limits>;
 import <algorithm>;
+import <cmath>;
+import <string>;
 
 export namespace progression
 {
     inline constexpr int MaxLevel = 99; // 遠征内の上限。HUDと選択回数もこの値を参照する。
     /// <summary>遠征内だけ有効な強化。Countは種類数。</summary>
     enum class Upgrade { Damage, AttackSpeed, Movement, Magnet, Targets, Range, Count };
-    inline constexpr int MaxTargetRank = 2;
-    inline constexpr int MaxRangeRank = 3;
-    inline constexpr float RangeStep = 0.20f;
     inline constexpr int ChoiceCount = 3;
-    /// <summary>Lv2〜5の必要XPと、その後の線形増加量。外部設定は開始時だけ検証する。</summary>
+    /// <summary>遠征開始時に検証する必要XPと強化定義。取得段階・経路・一時効果を含めない。</summary>
     struct Config
     {
+        // 旧JSONと単体試験の既定値。弾数は倍率を使わず、1段階につき一体を加える。
+        static constexpr int SupportedTargetRank = 2;
+        static constexpr int SupportedRangeRank = 3;
+        static constexpr double SupportedRangeStep = 0.20;
+        std::array<float, static_cast<size_t>(Upgrade::Count)> steps{
+            0.20f, 0.15f, 0.10f, 0.25f, 0.0f, static_cast<float>(SupportedRangeStep) };
+        int targetMaxRank = SupportedTargetRank;
+        int rangeMaxRank = SupportedRangeRank;
         std::array<uint64_t, 4> required{3,4,5,6};
         uint64_t xpIncreasePerLevel = 1; // Lv5以降の次レベル必要XPに毎段階加える量。0なら固定。
-        /// <summary>序盤4値と増加量を読む。旧JSONで増加量を省略した場合は1を採用する。</summary>
+    private:
+        /// <summary>既知のキーだけを許可し、変換前に増分と上限を検証する。</summary>
+        /// <param name="data">upgrades の設定オブジェクト。</param>
+        void ReadUpgrades(const json& data)
+        {
+            if (!data.is_object()) throw std::runtime_error("Progression: upgrades must be an object");
+            for (const auto& item : data.items())
+            {
+                const auto& key = item.key();
+                const auto& value = item.value();
+                if (key == "targetMaxRank" || key == "rangeMaxRank")
+                {
+                    const bool targets = key == "targetMaxRank";
+                    const int limit = targets ? SupportedTargetRank : SupportedRangeRank;
+                    if (!value.is_number_integer() || value < 1 || value > limit)
+                        throw std::runtime_error("Progression: invalid rank limit " + key);
+                    if (targets) targetMaxRank = value.get<int>();
+                    else rangeMaxRank = value.get<int>();
+                    continue;
+                }
+
+                Upgrade upgrade;
+                if (key == "damageStep") upgrade = Upgrade::Damage;
+                else if (key == "attackSpeedStep") upgrade = Upgrade::AttackSpeed;
+                else if (key == "movementStep") upgrade = Upgrade::Movement;
+                else if (key == "magnetStep") upgrade = Upgrade::Magnet;
+                else if (key == "rangeStep") upgrade = Upgrade::Range;
+                else throw std::runtime_error("Progression: unknown upgrade " + key);
+
+                if (!value.is_number()) throw std::runtime_error("Progression: expected numeric " + key);
+                const auto step = file::jsonValue::Convert<double>(value, key);
+                // 1%未満の表示丸めを避け、最大98回でも倍率は99以下。射程は既存の最大1.6倍を守る。
+                if (!std::isfinite(step) || step < 0.01 || step > 1 ||
+                    (upgrade == Upgrade::Range && step > SupportedRangeStep))
+                    throw std::runtime_error("Progression: invalid increment " + key);
+                // 最短基礎間隔0.4秒を全選択で短縮しても120fpsの1フレームを下回らない。
+                if (upgrade == Upgrade::AttackSpeed && 0.4 / (1 + step * (MaxLevel - 1)) < 1.0 / 120)
+                    throw std::runtime_error("Progression: attackSpeedStep makes interval too short");
+                steps.at(static_cast<size_t>(upgrade)) = static_cast<float>(step);
+            }
+        }
+
+    public:
+        /// <summary>必要XPと強化定義を読む。旧形式で省略された項目だけに従来値を使う。</summary>
         /// <param name="data">ProgressionConfigのJSON。</param>
-        /// <returns>検証済み必要XP。</returns>
+        /// <returns>検証済みの遠征用設定。</returns>
         static Config FromJson(const json& data)
         {
+            for (const auto& item : data.items())
+                if (item.key() != "requiredXp" && item.key() != "xpIncreasePerLevel" && item.key() != "upgrades")
+                    throw std::runtime_error("Progression: unknown setting " + item.key());
             const auto& values = file::jsonValue::Member(data, "requiredXp");
             if (!values.is_array() || values.size() != 4) throw std::runtime_error("Progression requires four XP thresholds");
             Config config;
@@ -42,6 +95,7 @@ export namespace progression
             if (!increase.is_number_integer() || amount < 0 || amount > 1000000)
                 throw std::runtime_error("Progression xpIncreasePerLevel must be an integer in 0..1000000");
             config.xpIncreasePerLevel = file::jsonValue::Convert<uint64_t>(increase, "xpIncreasePerLevel");
+            if (data.contains("upgrades")) config.ReadUpgrades(data.at("upgrades"));
             return config;
         }
     };
@@ -55,7 +109,7 @@ export namespace progression
         std::array<int, static_cast<size_t>(Upgrade::Count)> m_ranks{};
     public:
         /// <summary>検証済み設定で新規試行を開始する。</summary>
-        /// <param name="config">必要XP。</param>
+        /// <param name="config">遠征中に保持する必要XPと強化定義。</param>
         explicit ProgressionState(Config config) : m_config(config) {}
         /// <summary>今回取得分を蓄積し、複数レベルの選択を保留する。</summary>
         /// <param name="amount">未加算の取得XP。</param>
@@ -73,14 +127,31 @@ export namespace progression
                 ++m_pending;
             }
         }
-        int Rank(Upgrade upgrade) const { return m_ranks.at(static_cast<size_t>(upgrade)); }
+        /// <summary>設定上限、またはレベル数から決まる最大取得回数を返す。</summary>
+        /// <param name="upgrade">強化種別。</param>
+        /// <returns>取得可能な最大段階。</returns>
+        int RankLimit(Upgrade upgrade) const
+        {
+            if (upgrade == Upgrade::Targets) return m_config.targetMaxRank;
+            if (upgrade == Upgrade::Range) return m_config.rangeMaxRank;
+            return MaxLevel - 1;
+        }
+
+        /// <summary>取得済み段階または上限を超えない一段先を読み取る。保留数は変えない。</summary>
+        /// <param name="upgrade">強化種別。</param>
+        /// <param name="preview">取得後の仮表示ならtrue。</param>
+        /// <returns>実際の段階または表示用の仮段階。</returns>
+        int Rank(Upgrade upgrade, bool preview = false) const
+        {
+            const int rank = m_ranks.at(static_cast<size_t>(upgrade));
+            return rank + (preview && rank < RankLimit(upgrade) ? 1 : 0);
+        }
         /// <summary>攻撃弾数は倍率を使わず、基礎の一体に取得段階を加える。</summary>
         /// <param name="preview">提示候補の取得後を表示する場合だけtrue。</param>
         /// <returns>一度に攻撃できる異なる敵の数（体）。</returns>
         int TargetCount(bool preview = false) const
         {
-            const int rank = Rank(Upgrade::Targets);
-            return 1 + rank + (preview && rank < MaxTargetRank ? 1 : 0);
+            return 1 + Rank(Upgrade::Targets, preview);
         }
 
         /// <summary>経路補正までの威力を求める。一時ブーストは攻撃時にPlayerが適用する。</summary>
@@ -101,8 +172,7 @@ export namespace progression
         /// <returns>プレイヤー中心からの射程（u）。</returns>
         float AttackRange(float base, float route, bool preview = false) const
         {
-            const int extra = preview && Rank(Upgrade::Range) < MaxRangeRank ? 1 : 0;
-            return base * Multiplier(Upgrade::Range, extra) * route;
+            return base * Multiplier(Upgrade::Range, preview) * route;
         }
 
         /// <summary>区間の基礎移動速度に遠征成長を反映する。</summary>
@@ -124,8 +194,7 @@ export namespace progression
             for (int i = 0; i < count && result.size() < ChoiceCount; ++i)
             {
                 const auto candidate = static_cast<Upgrade>((m_selected + i) % count);
-                if (candidate == Upgrade::Targets && Rank(candidate) >= MaxTargetRank) continue;
-                if (candidate == Upgrade::Range && Rank(candidate) >= MaxRangeRank) continue;
+                if (Rank(candidate) >= RankLimit(candidate)) continue;
                 result.push_back(candidate);
             }
             return result;
@@ -169,13 +238,11 @@ export namespace progression
         }
         /// <summary>各強化の加算倍率を返す。</summary>
         /// <param name="upgrade">能力の種類。</param>
-        /// <param name="extraRank">選択後の表示用に加える段階。</param>
+        /// <param name="preview">選択後の仮計算ならtrue。</param>
         /// <returns>基礎値に掛ける倍率。攻撃速度のみ間隔の除数。</returns>
-        float Multiplier(Upgrade upgrade, int extraRank = 0) const
+        float Multiplier(Upgrade upgrade, bool preview = false) const
         {
-            constexpr std::array<float, static_cast<size_t>(Upgrade::Count)> increments{
-                0.20f, 0.15f, 0.10f, 0.25f, 0.0f, RangeStep };
-            return 1 + increments.at(static_cast<size_t>(upgrade)) * (Rank(upgrade) + extraRank);
+            return 1 + m_config.steps.at(static_cast<size_t>(upgrade)) * Rank(upgrade, preview);
         }
     };
 }

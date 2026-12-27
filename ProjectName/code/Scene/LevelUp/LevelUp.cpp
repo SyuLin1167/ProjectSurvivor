@@ -1,6 +1,7 @@
 ﻿module;
 #include <DxLib.h>
 #include <cstdio>
+#include <cmath>
 module Scene.LevelUp;
 import UI.Button;
 import GameSystem.Window;
@@ -22,18 +23,24 @@ namespace scene
             char text[192];
             if (choice == Upgrade::Targets)
                 sprintf_s(text, "%s  Lv.%d/%d    %d体 → %d体    近い敵を同時攻撃",
-                    name, rank, progression::MaxTargetRank, growth.TargetCount(), growth.TargetCount(true));
+                    name, rank, growth.RankLimit(choice), growth.TargetCount(), growth.TargetCount(true));
             else if (choice == Upgrade::Range)
             {
                 const float before = growth.AttackRange(baseRange, routeRange);
                 const float after = growth.AttackRange(baseRange, routeRange, true);
                 sprintf_s(text, "%s  Lv.%d/%d    %.1fu → %.1fu    射程 +%.1fu",
-                    name, rank, progression::MaxRangeRank, before, after, after - before);
+                    name, rank, growth.RankLimit(choice), before, after, after - before);
             }
             else
-                sprintf_s(text, "%s  Lv.%d    基礎値比 %.0f%% → %.0f%%    +%.0f%%",
-                    name, rank, 100 * growth.Multiplier(choice), 100 * growth.Multiplier(choice, 1),
-                    100 * (growth.Multiplier(choice, 1) - growth.Multiplier(choice)));
+            {
+                const float before = growth.Multiplier(choice);
+                const float after = growth.Multiplier(choice, true);
+                // 配布値の整数表示を維持し、小数の増分を設定した場合は小数部も表示する。
+                const float delta = 100 * (after - before);
+                const int digits = std::abs(delta - std::round(delta)) < 0.001f ? 0 : 2;
+                sprintf_s(text, "%s  Lv.%d    基礎値比 %.*f%% → %.*f%%    +%.*f%%",
+                    name, rank, digits, 100 * before, digits, 100 * after, digits, delta);
+            }
             ui::ButtonDef button(text,
                 shape::Rect{{float(size.x)/2 - 280, y}, {560, 60}}, GetColor(170,200,220));
             button.onReleased = [this, choice] { m_choice = choice; };
