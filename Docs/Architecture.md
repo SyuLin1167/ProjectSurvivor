@@ -174,6 +174,8 @@ requiredXp は従来どおり4個の整数（各1～1000000）。xpIncreasePerLe
 |Relay|経路と購入候補の仮選択を所有。見積もりは値で取得し、名称と不可理由は静的文字列を借用|
 |SceneBase → ObjectManager|unique_ptr で管理器を所有。AddObject は渡された実体を shared_ptr で保持。Play の Player と MovingBase は途中削除しない前提の借用。Player の Move は ComponentManager が保持|
 |EnemySpawner と BossEncounter|通常敵の最後の共有参照が外れるとプール枠を返す。タグ検索結果のコピーも寿命を延ばす。演出には座標や弱参照を使う。ボスは撃破判定用に強参照を保持し、生成失敗時にHPを読まない|
+|タグ・型検索|GetObjForTag は共有ポインタ列を値で返し、GetComponent は該当型の共有ポインタを返す。未登録なら空で、検索は登録を増やさない。管理器の const は登録表の読み取りを表し、個体の不変性は保証しない|
+|借用の期限|GameObject の衝突管理器と Player の検索コールバックは ObjectManager を借用する。登録解除後も個体を保持できるが、シーン破棄前に外部の強参照を手放す。Player が Move を借用中は同型の差し替え・削除をしない|
 |AssetManager|登録したアセットを所有。Graph が画像ハンドルを解放する。Play は重複解放しない。ボスの MotionClip はアプリ寿命の定義を借用する|
 
 分離時は Play に順序と遷移判断を残す。登録、選択、回収、生成のタイミングが変わる場合は [開発運用](DevelopmentWorkflow.md) に従い影響と検証結果を記録する。

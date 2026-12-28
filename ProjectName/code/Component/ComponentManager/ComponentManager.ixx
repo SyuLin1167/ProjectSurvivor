@@ -3,6 +3,7 @@ export module Component.ComponentManager;
 import <unordered_map>;
 import <memory>;
 import <typeindex>;
+import <utility>;
 
 import Component;
 
@@ -57,15 +58,13 @@ export namespace component
         /// コンポーネントの取得
         /// </summary>
         /// <typeparam name="T">取得対象のコンポーネント名</typeparam>
-        /// <returns>コンポーネント</returns>
+        /// <returns>登録中の個体への共有参照。未登録または型不一致なら空。</returns>
         template<typename T>
         std::shared_ptr<T> GetComponent()
         {
-            if (HasComponent<T>())
-            {
-                return std::dynamic_pointer_cast<T>(m_components[typeid(T)]);
-            }
-            return nullptr;
+            const auto it = m_components.find(typeid(T));
+            if (it == m_components.end()) return nullptr;
+            return std::dynamic_pointer_cast<T>(it->second);
         }
 
         /// <summary>
@@ -74,7 +73,7 @@ export namespace component
         /// <typeparam name="T">確認対象のコンポーネント</typeparam>
         /// <returns>存在するかどうか</returns>
         template<typename T>
-        bool HasComponent()
+        bool HasComponent() const
         {
             return m_components.find(typeid(T)) != m_components.end();
         }
@@ -82,7 +81,7 @@ export namespace component
         /// <summary>
         /// コンポーネント削除
         /// </summary>
-        /// <param name="component">削除するコンポーネント</param>
+        /// <typeparam name="T">登録を解除する型。借用中のポインタがないことを呼び出し側で保証する。</typeparam>
         template<typename T>
         void RemoveComponent()
         {

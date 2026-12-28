@@ -23,6 +23,8 @@ import Asset.PlayerGuard;
 import Asset.ArcaneCaravan;
 import Asset.Animation;
 import Component.Animator;
+import Component;
+import Component.ComponentManager;
 import Object.Player;
 import Scene.StageConfig;
 import Expedition.ExpeditionState;
@@ -126,6 +128,21 @@ void RequireOutsideBase(const object::Enemy& enemy, const object::MovingBase& ba
     const math::Vector2f nearest{std::clamp(center.x, b.x - 48, b.x + 48),
         std::clamp(center.y, b.y - 32, b.y + 32)};
     require((center - nearest).Length() >= 15.99f, "Enemy stays outside base rectangle");
+}
+
+/// <summary>型検索の空振りで登録を増やさず、取得した共有参照が解除後も個体を保持することを確認する。</summary>
+void VerifyComponentLookup()
+{
+    struct Probe final : component::ComponentBase {};
+    component::ComponentManager components;
+    const auto& view = components;
+    require(!components.GetComponent<Probe>() && !view.HasComponent<Probe>(), "Missing lookup does not insert");
+    auto owner = components.AddComponent<Probe>();
+    auto snapshot = components.GetComponent<Probe>();
+    require(view.HasComponent<Probe>() && snapshot == owner, "Exact component type resolves to the same owner");
+    components.RemoveComponent<Probe>();
+    require(!view.HasComponent<Probe>() && !components.GetComponent<Probe>() && snapshot == owner,
+        "Removal clears registration without invalidating acquired ownership");
 }
 
 /// <summary>同種個体の削除で他個体のカテゴリ登録を失わないことを確認する。</summary>
@@ -1363,7 +1380,11 @@ void VerifyEnemySpawning()
         objects.AddObject(base); objects.InitBeforeUpdate();
         auto spawner = std::make_unique<object::EnemySpawner>(config, enemy, world);
         require(spawner->Update(3, objects, *base, distantPlayer), "Pool first acquisition");
-        auto first = std::dynamic_pointer_cast<object::Enemy>(objects.GetObjForTag(object::ENEMY).front());
+        const auto& view = objects;
+        require(view.GetObjForTag(0xffffffffu).empty(), "Unknown tag returns an empty snapshot");
+        auto snapshot = view.GetObjForTag(object::ENEMY);
+        require(snapshot.size() == 1, "Const lookup returns the registered enemy");
+        auto first = std::dynamic_pointer_cast<object::Enemy>(snapshot.front());
         const auto address = first.get();
         const auto oldId = first->TargetId();
         std::weak_ptr<object::Enemy> old = first;
@@ -1375,6 +1396,9 @@ void VerifyEnemySpawning()
         auto second = std::dynamic_pointer_cast<object::Enemy>(objects.GetObjForTag(object::ENEMY).front());
         require(second.get() != address && !first->CanBeAttacked(), "Owned dead slot is not overwritten");
         first.reset();
+        require(!old.expired() && snapshot.front().get() == address && spawner->OccupiedSlots() == 2,
+            "Snapshot alone retains the removed enemy across registration");
+        snapshot.clear();
         require(old.expired(), "Old weak reference expires before reuse");
         second->TakeDamage(30); second.reset(); objects.RefreshObjects();
         require(spawner->Update(4, objects, *base, distantPlayer), "Returned slot can be acquired again");
@@ -3494,6 +3518,7 @@ int main() try
     VerifyPlayerGuardMotion();
     VerifyCaravanMotion();
     VerifyJsonValue();
+    VerifyComponentLookup();
     VerifyCategoryLifetime();
     VerifyContactResolution();
     VerifyEnemyPursuit();

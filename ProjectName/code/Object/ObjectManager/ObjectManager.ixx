@@ -1,7 +1,7 @@
 ﻿export module Object.ObjectManager;
 import Object.GameObject;
 import <memory>;
-import <string>;
+import <utility>;
 import <vector>;
 import <unordered_map>;
 
@@ -30,9 +30,11 @@ export namespace object
         col2d::ColliderManager& Colliders() { return m_colMgr; }
 
         /// <summary>
-        /// オブジェクト追加
+        /// 登録時に所有権を受け取る。更新中の追加は走査終了後に初期化する。
         /// </summary>
-        /// <param name="object">追加するオブジェクト</param>
+        /// <typeparam name="Args">共有所有の構築に渡す引数の型。</typeparam>
+        /// <param name="object">所有権を移す未登録の個体。既存の共有所有から取り出したポインタを渡さない。</param>
+        /// <param name="args">必要に応じて渡すカスタム解放処理など。</param>
         template<typename... Args>
         inline void AddObject(GameObject* object, Args&&... args)
         {
@@ -65,11 +67,11 @@ export namespace object
         void RefreshObjects();
 
         /// <summary>
-        /// オブジェクト取得
+        /// 登録順の共有参照を値で返す。取得後の登録解除や配列の再配置で列を失効させない。
         /// </summary>
-        /// <param name="tag">タグ</param>
-        /// <returns>タグに該当するオブジェクト群</returns>
-        std::vector<std::shared_ptr<GameObject>> GetObjForTag(uint32_t tag);
+        /// <param name="tag">取得するオブジェクトのタグ。</param>
+        /// <returns>未登録なら空。個体は衝突管理を借用するため、この管理器の破棄前に共有参照を手放す。</returns>
+        std::vector<std::shared_ptr<GameObject>> GetObjForTag(uint32_t tag) const;
 
         /// <summary>
         /// オブジェクト描画
