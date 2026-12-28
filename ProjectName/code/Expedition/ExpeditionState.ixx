@@ -1,6 +1,6 @@
 ﻿export module Expedition.ExpeditionState;
 import Quest.QuestCatalog;
-import Expedition.MagicShield;
+import Expedition.CaravanUpgradeConfig;
 import Object.EnemySpawner;
 import Object.MovingBase;
 import MyLib.File.JsonIO;
@@ -12,33 +12,20 @@ import <string>;
 
 export namespace expedition
 {
-    // 遠征内の固定費用・効果量。最終区間の帰還報酬は従来の2回を別に扱う。
-    inline constexpr int shieldCost = 1;
-    inline constexpr int shieldHits = 2;
-    inline constexpr int armorCost = 2;
-    inline constexpr int armorBonus = 20;
-    inline constexpr int armorLimit = 2;
-    static_assert(armorCost > 0 && armorBonus > 0 && armorLimit > 0);
-    inline constexpr int interceptorCost = 2;
-    inline constexpr int driveCost = 2;
-    inline constexpr int driveBonusPercent = 15;
-    inline constexpr int driveLimit = 1;
-    static_assert(driveCost > 0 && driveBonusPercent > 0 && driveLimit > 0);
     enum class Purchase { Save, Shield, Armor, Magic, Interceptor, Drive };
 
     struct Offer
     {
         Purchase type;
         const char* name;
-        int cost;
     };
     inline constexpr Offer offers[] = {
-        { Purchase::Shield, "一時シールド", shieldCost },
-        { Purchase::Armor, "装甲補強", armorCost },
-        { Purchase::Magic, "魔導シールド", MagicShield::cost },
-        { Purchase::Interceptor, "魔導迎撃装置", interceptorCost },
-        { Purchase::Drive, "魔導駆動強化", driveCost },
-        { Purchase::Save, "素材温存", 0 }
+        { Purchase::Shield, "一時シールド" },
+        { Purchase::Armor, "装甲補強" },
+        { Purchase::Magic, "魔導シールド" },
+        { Purchase::Interceptor, "魔導迎撃装置" },
+        { Purchase::Drive, "魔導駆動強化" },
+        { Purchase::Save, "素材温存" }
     };
 
     /// <summary>選択時点の見積もり。名前と理由は静的文字列を借用し、残高は購入可能時のみ使用する。</summary>
@@ -50,8 +37,6 @@ export namespace expedition
         const char* unavailable; // 選択可能ならnullptr。
     };
 
-    static_assert(shieldCost > 0 && shieldHits > 0);
-
     /// <summary>遠征中だけ存続する値。シーンやゲームオブジェクトへの参照を持たない。</summary>
     struct ExpeditionState
     {
@@ -59,7 +44,12 @@ export namespace expedition
         int magicLevel{};
         bool interceptor{};
         int driveLevel{};
-        float DriveMultiplier() const { return 1.0f + driveLevel * driveBonusPercent / 100.0f; }
+        /// <summary>遠征に保存した購入条件と効果を読み取る。</summary>
+        /// <returns>この遠征値の寿命に限り有効な参照。</returns>
+        const CaravanUpgradeConfig& Upgrades() const { return m_upgrades; }
+        /// <summary>基礎速度に掛ける遠征中の駆動倍率を求める。</summary>
+        /// <returns>未購入時は1、購入時は増加率を加えた倍率。</returns>
+        float DriveMultiplier() const { return 1.0f + driveLevel * m_upgrades.drivePercent / 100.0f; }
         int materials{}; // 納品済みのみ。未納品分は区間内にとどめる。
         int startingShields{}; // 出発確定で予約し、区間開始時に消費する。
         quest::QuestConfig quest; // 出発時の依頼定義。区間間でHP効果を再適用しない。
@@ -69,9 +59,10 @@ export namespace expedition
         /// <summary>検証済み依頼から新規遠征を開始し、ルートも開始地点へ戻す。</summary>
         /// <param name="selected">出発時の依頼。</param>
         /// <param name="config">遠征全体で使う必要XP。</param>
-        ExpeditionState(quest::QuestConfig selected, progression::Config config)
+        /// <param name="upgrades">新規遠征で検証済みの車体強化設定。</param>
+        ExpeditionState(quest::QuestConfig selected, progression::Config config, CaravanUpgradeConfig upgrades)
             : quest(selected), growth(config), health(selected.initialHealth), maxHealth(selected.maxHealth),
-              m_currentNode(DefaultMap().Start()) {}
+              m_upgrades(upgrades), m_currentNode(DefaultMap().Start()) {}
 
         /// <summary>現在位置と区間効果の唯一の定義を返す。成長状態へ効果を混ぜない。</summary>
         /// <returns>読み取り専用マップ内の現在ノード。</returns>
@@ -95,6 +86,7 @@ export namespace expedition
                 .carry = {health, maxHealth, materials},
                 .shields = startingShields,
                 .magicLevel = magicLevel,
+                .magic = m_upgrades.magic,
                 .driveMultiplier = DriveMultiplier(),
                 .section = Section(),
                 .finalSection = IsFinalSection(),
@@ -112,11 +104,11 @@ export namespace expedition
             for (const auto& offer : offers)
             {
                 if (offer.type != type) continue;
-                const int cost = offer.cost;
-                const bool capped = (type == Purchase::Armor && armorLevel >= armorLimit)
-                    || (type == Purchase::Magic && magicLevel >= MagicShield::limit)
+                const int cost = Cost(type);
+                const bool capped = (type == Purchase::Armor && armorLevel >= m_upgrades.armorLimit)
+                    || (type == Purchase::Magic && magicLevel >= m_upgrades.magicLimit)
                     || (type == Purchase::Interceptor && interceptor)
-                    || (type == Purchase::Drive && driveLevel >= driveLimit);
+                    || (type == Purchase::Drive && driveLevel >= 1);
                 const char* reason = nullptr;
                 if (capped) reason = "最大Lv";
                 else if (materials < cost) reason = "素材不足";
@@ -139,14 +131,14 @@ export namespace expedition
             if (quote.unavailable) throw std::logic_error("Unavailable purchase");
             m_currentNode = next.id;
             materials = quote.balance;
-            startingShields = choice == Purchase::Shield ? shieldHits : 0;
+            startingShields = choice == Purchase::Shield ? m_upgrades.shieldHits : 0;
             if (choice == Purchase::Drive) ++driveLevel;
             if (choice == Purchase::Interceptor) interceptor = true;
             if (choice == Purchase::Magic) ++magicLevel;
             if (choice == Purchase::Armor)
             {
                 ++armorLevel;
-                maxHealth += armorBonus;
+                maxHealth += m_upgrades.armorBonus;
             }
             // 装甲自体は回復しない。進入回復は新しい上限を使う。
             health = (std::min)(maxHealth, health + next.route.entryHeal);
@@ -181,6 +173,24 @@ export namespace expedition
         }
 
     private:
+        /// <summary>見積もりの費用を確定する。段階別費用を導入する場合もこの境界で扱う。</summary>
+        /// <param name="type">温存または購入対象。</param>
+        /// <returns>出発時に差し引く素材数。</returns>
+        int Cost(Purchase type) const
+        {
+            switch (type)
+            {
+            case Purchase::Save: return 0;
+            case Purchase::Shield: return m_upgrades.shieldCost;
+            case Purchase::Armor: return m_upgrades.armorCost;
+            case Purchase::Magic: return m_upgrades.magicCost;
+            case Purchase::Interceptor: return m_upgrades.interceptorCost;
+            case Purchase::Drive: return m_upgrades.driveCost;
+            }
+            throw std::logic_error("Unknown purchase");
+        }
+
+        CaravanUpgradeConfig m_upgrades;
         std::string m_currentNode; // 選択済みルートのID。区間番号や効果を重複保存しない。
     };
 }

@@ -26,6 +26,8 @@ import Component.Animator;
 import Object.Player;
 import Scene.StageConfig;
 import Expedition.ExpeditionState;
+import Expedition.CaravanUpgradeConfig;
+import Expedition.MagicShield;
 import Expedition.ExpeditionMap;
 import Scene.Relay;
 import Scene.LevelUp;
@@ -70,6 +72,14 @@ void ActivateTestContext()
     for (const auto& [look, clips] : enemyIdle::motionDefinitions)
     for (const auto& clip : clips)
         gameSystem::AppCtx::AssetMgr().Fetch<asset::Animation>()->CreateAnim(enemyIdle::MotionDefinition(clip));
+}
+
+/// <summary>ビルド時にテスト出力へ配置された車体設定を本番と同じ境界で読む。</summary>
+/// <returns>遠征へ値で渡す検証済み設定。</returns>
+expedition::CaravanUpgradeConfig ReadCaravanSettings()
+{
+    auto& files = gameSystem::AppCtx::FileSystem();
+    return expedition::CaravanUpgradeConfig::FromJson(files.jsonIO.Load(files.GetDataDir() / "CaravanUpgradeConfig"));
 }
 
 /// @brief 各ケースが用意した現在のJSONから、本番と同じ検証済み設定を得る。
@@ -1577,7 +1587,7 @@ void VerifySectionWaves(const json& source)
     for (const auto file : {"Pilgrim.json", "Cargo.json"})
     {
         const auto questData = io.Load(std::filesystem::path("ProjectName/resources/data/Quests") / file);
-        expedition::ExpeditionState state(quest::QuestConfig::FromJson(questData), progression::Config{});
+        expedition::ExpeditionState state(quest::QuestConfig::FromJson(questData), progression::Config{}, ReadCaravanSettings());
         require(state.SectionCount() == 5, "Approved five-section map");
         for (int i = 0; i < 5; ++i)
         {
@@ -1601,7 +1611,7 @@ void VerifySectionWaves(const json& source)
     }
 
     expedition::ExpeditionState state(quest::QuestConfig::FromJson(
-        io.Load("ProjectName/resources/data/Quests/Pilgrim.json")), progression::Config{});
+        io.Load("ProjectName/resources/data/Quests/Pilgrim.json")), progression::Config{}, ReadCaravanSettings());
     // 未到達の最終行も最初の区間開始時に拒否する。
     const auto reject = [&](const json& data) {
         bool rejected = false;
@@ -1728,7 +1738,7 @@ void VerifyOffscreenSpawning()
         scheduleWorld.TrialEndX = 15000;
         auto base = std::make_shared<object::MovingBase>(scheduleWorld);
         objects.AddInitializedObject(base);
-        expedition::ExpeditionState routeState(quest::QuestConfig::FromJson(questData), progression::Config{});
+        expedition::ExpeditionState routeState(quest::QuestConfig::FromJson(questData), progression::Config{}, ReadCaravanSettings());
         routeState.Advance(route);
         object::EnemySpawner spawner(routeState.BuildSpawnConfig(source), enemy, {world.WorldWidth, world.WorldHeight});
         auto tracking = base->Center();
@@ -1937,7 +1947,7 @@ void VerifyGrowthConfig()
     const auto path = std::filesystem::absolute(".verification/growth-test.json");
     io.Write(path, edited);
     expedition::ExpeditionState state(quest::QuestConfig::FromJson(
-        io.Load("ProjectName/resources/data/Quests/Pilgrim.json")), Config::FromJson(io.Load(path)));
+        io.Load("ProjectName/resources/data/Quests/Pilgrim.json")), Config::FromJson(io.Load(path)), ReadCaravanSettings());
     auto& growth = state.growth;
     growth.AddExperience(200);
     for (auto type : {Upgrade::Damage, Upgrade::AttackSpeed, Upgrade::Movement, Upgrade::Magnet,
@@ -2277,7 +2287,7 @@ void VerifyExpeditionMap()
     const auto source = files.jsonIO.Load(files.GetDataDir() / "EnemySpawnConfig");
     for (const auto route : {"safe", "danger"})
     {
-        ExpeditionState state(quest::QuestConfig::FromJson(files.jsonIO.Load("ProjectName/resources/data/Quests/Pilgrim.json")), progression::Config{});
+        ExpeditionState state(quest::QuestConfig::FromJson(files.jsonIO.Load("ProjectName/resources/data/Quests/Pilgrim.json")), progression::Config{}, ReadCaravanSettings());
         state.health = state.maxHealth - 5;
         const float originalHp = state.health;
         bool rejected = false;
@@ -2310,11 +2320,186 @@ void VerifyExpeditionMap()
     }
     std::cout << "PASS: expedition DAG, route rewards/caps, invalid transitions and C1 compatibility\n";
 }
+/// <summary>移行元 ea1a438 の購入定数・魔導防御・迎撃倍率と、別ファイルの変更反映を検査する。</summary>
+void VerifyCaravanSettings()
+{
+    using expedition::CaravanUpgradeConfig;
+    using expedition::Purchase;
+    auto& io = gameSystem::AppCtx::FileSystem().jsonIO;
+    const auto source = io.Load("ProjectName/resources/data/CaravanUpgradeConfig.json");
+    const auto config = ReadCaravanSettings();
+    require(config.shieldCost == 1 && config.shieldHits == 2 && config.armorCost == 2 &&
+        config.armorBonus == 20 && config.armorLimit == 2 && config.magicCost == 2 && config.magicLimit == 2 &&
+        config.magic.startHits == 1 && config.magic.capacity == 1 && config.magic.seconds == 20 &&
+        config.interceptorCost == 2 && config.damageScale == 0.5f && config.rangeScale == 0.6f &&
+        config.intervalScale == 1.5f && config.driveCost == 2 && config.drivePercent == 15,
+        "All 16 shipped caravan settings match ea1a438");
+    const combat::PlayerAttackConfig initial{160, 10, 0.5f};
+    const auto normal = config.Interception(initial);
+    require(normal.Range == 96 && normal.Damage == 5 && normal.Interval == 0.75f, "Original interception");
+
+    const auto reject = [](const json& data) {
+        bool failed = false;
+        try { (void)CaravanUpgradeConfig::FromJson(data); }
+        catch (const std::exception&) { failed = true; }
+        require(failed, "Invalid caravan setting rejected before departure");
+    };
+    auto invalid = source;
+    invalid["unknown"] = true;
+    reject(invalid);
+    for (const auto& group : source.items())
+    {
+        invalid = source;
+        invalid.erase(group.key());
+        reject(invalid);
+        for (const auto& item : group.value().items())
+        {
+            invalid = source;
+            invalid[group.key()].erase(item.key());
+            reject(invalid);
+            for (const auto& bad : {json(nullptr), json(true), json("1"), json(0), json(-1),
+                json((std::numeric_limits<double>::infinity)()), json((std::numeric_limits<double>::quiet_NaN)())})
+            {
+                invalid[group.key()][item.key()] = bad;
+                reject(invalid);
+            }
+        }
+    }
+    for (const auto& patch : {json{{"magic", {{"startHits", 2}}}}, json{{"magic", {{"maxLevel", 3}}}},
+        json{{"shield", {{"cost", 1.5}}}}, json{{"armor", {{"maxLevel", 3}}}},
+        json{{"drive", {{"bonusPercent", 101}}}}, json{{"magic", {{"seconds", 61}}}},
+        json{{"interceptor", {{"intervalScale", 0.01}}}}, json{{"interceptor", {{"maxLevel", 2}}}}})
+    {
+        invalid = source;
+        invalid.merge_patch(patch);
+        reject(invalid);
+    }
+
+    // 検証専用コピーの全項目を変更して読み直す。配布ファイルと実行用設定は上書きしない。
+    auto edited = source;
+    edited["shield"] = {{"cost", 2}, {"hits", 3}};
+    edited["armor"] = {{"cost", 3}, {"bonusHp", 10}, {"maxLevel", 1}};
+    edited["magic"] = {{"cost", 1}, {"maxLevel", 1}, {"startHits", 2}, {"capacity", 3}, {"seconds", 5}};
+    edited["interceptor"] = {{"cost", 1}, {"rangeScale", 0.75}, {"damageScale", 0.8}, {"intervalScale", 2}};
+    edited["drive"] = {{"cost", 1}, {"bonusPercent", 25}};
+    const auto path = std::filesystem::absolute(".verification/caravan-edited.json");
+    io.Write(path, edited);
+    const auto changed = CaravanUpgradeConfig::FromJson(io.Load(path));
+    expedition::ExpeditionState state(quest::FindQuest("cargo"), {}, changed);
+    state.materials = 7;
+    const auto before = state.Quote(Purchase::Armor);
+    require(before.cost == 3 && before.balance == 4 && !before.unavailable && state.materials == 7,
+        "Preview uses edited cost without charging");
+    state.Advance("danger", Purchase::Armor);
+    require(state.maxHealth == 90 && state.health == 80 && state.materials == before.balance &&
+        state.Quote(Purchase::Armor).unavailable, "Edited armor cost, effect and cap");
+    state.Advance("danger3", Purchase::Drive);
+    state.Advance("danger4", Purchase::Magic);
+    require(state.Quote(Purchase::Magic).unavailable && state.Quote(Purchase::Drive).unavailable &&
+        state.Quote(Purchase::Interceptor).cost == 1, "Edited limits and costs");
+    state.Advance("danger5", Purchase::Shield);
+    const auto start = state.TakeCaravanStart();
+    require(start.shields == 3 && start.carry.materials == 0 && start.driveMultiplier == 1.25f &&
+        start.magic.seconds == 5 && start.magic.capacity == 3, "Edited departure data survives sections");
+    expedition::MagicShield low(start.magicLevel, start.magic);
+    require(low.Block() && low.Block() && !low.Waiting(), "Lowering cap never unlocks recharge at level one");
+    low.Update(10);
+    require(!low.Block(), "No early recharge unlock");
+    // 最終区間で魔導2回・購入3回・探索帰還2回を使い切る。再接触で帰還報酬を重複させない。
+    auto world = ReadStageConfig();
+    world.PlayerCenter = world.BaseCenter;
+    object::ObjectManager objects;
+    auto* base = new object::MovingBase(world, start);
+    objects.AddObject(new object::Player(world, initial));
+    objects.AddObject(base);
+    objects.InitBeforeUpdate();
+    base->CheckPickup({2368, world.useExplorationDistance520 ? 2568.f : 2448.f}, {32, 32});
+    auto& dt = const_cast<float&>(gameSystem::FrameRate::GetDeltaTime());
+    const auto saved = dt;
+    dt = 0;
+    objects.Update();
+    objects.Update();
+    dt = saved;
+    require(base->Speed() == 100, "Drive setting changes actual vehicle speed");
+    for (int i = 0; i < 7; ++i)
+        require(base->TakeDamage(10) && base->Health() == 80, "Purchased and return shields stay independent");
+    require(base->TakeDamage(10) && base->Health() == 70, "Return reward is exactly two blocks");
+    // 同じ設定の購入上限だけを戻すと、Lv.2で設定した待機時間・保持上限が有効になる。
+    edited["magic"]["maxLevel"] = 2;
+    const auto rechargeable = CaravanUpgradeConfig::FromJson(edited);
+    expedition::MagicShield high(2, rechargeable.magic);
+    require(high.Block() && high.Block() && high.Waiting(), "Recharge unlocked only after both hits");
+    high.Update(4);
+    require(!high.Hits() && high.Remaining() == 1, "Edited recharge waits five seconds");
+    high.Update(1);
+    require(high.Hits() == 3 && !high.Waiting(), "Edited capacity applied on recharge");
+
+    expedition::ExpeditionState armed(quest::FindQuest("pilgrim"), {}, changed);
+    armed.materials = 4;
+    armed.Advance("danger", Purchase::Interceptor);
+    require(armed.interceptor && armed.materials == 3 && armed.Quote(Purchase::Interceptor).unavailable,
+        "Interceptor uses its quoted cost and stays single-level");
+    armed.growth.AddExperience(200);
+    for (int i = 0; i < 6; ++i)
+        require(armed.growth.Select(armed.growth.Choices().front()), "Apply all player upgrades");
+    object::ObjectManager fighters;
+    auto* player = new object::Player(world, initial);
+    fighters.AddObject(player);
+    fighters.InitBeforeUpdate();
+    player->ApplyProgression(armed.growth, armed.CurrentNode().route.damageMultiplier, 0.8f);
+    player->BoostAttack();
+    require(player->AttackDamage() == 22.5f, "Growth, danger and boost active on player");
+    const auto shot = armed.Upgrades().Interception(initial);
+    require(shot.Range == 120 && shot.Damage == 8 && shot.Interval == 1, "Edited interception");
+    std::cout << "PASS: caravan JSON, 16 original and edited values, invalid definitions and purchase limits\n";
+}
+
+/// <summary>実車体の防御順、再付与の経過・リセットと区間ごとの初期化を検査する。</summary>
+void VerifyCaravanDefense()
+{
+    auto& dt = const_cast<float&>(gameSystem::FrameRate::GetDeltaTime());
+    const auto saved = dt;
+    const auto config = ReadCaravanSettings();
+    expedition::ExpeditionState state(quest::FindQuest("cargo"), {}, config);
+    state.materials = 7;
+    state.Advance("danger", expedition::Purchase::Magic);
+    state.Advance("danger3", expedition::Purchase::Magic);
+    state.Advance("danger4", expedition::Purchase::Drive);
+    state.Advance("danger5", expedition::Purchase::Shield);
+    object::ObjectManager objects;
+    auto* base = new object::MovingBase(ReadStageConfig(), state.TakeCaravanStart());
+    objects.AddObject(base);
+    objects.InitBeforeUpdate();
+    require(base->Speed() == 92 && base->TakeDamage(10), "Drive speed and first magic block");
+    dt = 10;
+    base->Update();
+    require(base->TakeDamage(10), "First temporary block");
+    base->Update();
+    require(base->TakeDamage(10) && base->TakeDamage(10) && base->Health() == 80,
+        "Temporary block preserves magic timer and magic is consumed before temporary");
+    dt = 19;
+    base->Update();
+    require(base->TakeDamage(10) && base->Health() == 70, "Hull hit before recharge");
+    dt = 1;
+    base->Update();
+    require(base->TakeDamage(10) && base->Health() == 60, "Hull hit resets elapsed recharge time");
+    dt = 20;
+    base->Update();
+    require(base->TakeDamage(10) && base->Health() == 60, "Recharge exactly at 20 seconds");
+    auto* fresh = new object::MovingBase(ReadStageConfig(), state.TakeCaravanStart());
+    objects.AddObject(fresh);
+    objects.InitBeforeUpdate();
+    require(fresh->TakeDamage(10) && fresh->Health() == 80 && fresh->TakeDamage(10) && fresh->Health() == 70,
+        "New section initializes magic and does not consume reservation twice");
+    dt = saved;
+    std::cout << "PASS: caravan magic priority, temporary defense, hull timer reset, drive and restart\n";
+}
+
 /// <summary>中継の見積もり、出発決済、区間に閉じる防御・運搬と持ち越し値を確認する。</summary>
 void VerifyCaravanBoundary()
 {
     using expedition::Purchase;
-    expedition::ExpeditionState state(quest::FindQuest("pilgrim"), progression::Config{});
+    expedition::ExpeditionState state(quest::FindQuest("pilgrim"), progression::Config{}, ReadCaravanSettings());
     state.materials = 5;
     const auto armor = state.Quote(Purchase::Armor);
     const auto shield = state.Quote(Purchase::Shield);
@@ -2343,7 +2528,7 @@ void VerifyCaravanBoundary()
         require(rejected && state.Section() == 3 && state.materials == balance, "Rejected purchase leaves departure intact");
     }
 
-    expedition::ExpeditionState next(quest::FindQuest("cargo"), progression::Config{});
+    expedition::ExpeditionState next(quest::FindQuest("cargo"), progression::Config{}, ReadCaravanSettings());
     next.materials = 4;
     next.Advance("old2", Purchase::Shield);
     const auto start = next.TakeCaravanStart();
@@ -2366,7 +2551,7 @@ void VerifyCaravanBoundary()
         "Saving preserves materials without previous shields or route bonus");
 
     // 実際のPlayで防御予約を消費し、残高と遠征強化が次区間へ渡ることを確認する。
-    expedition::ExpeditionState journey(quest::FindQuest("cargo"), progression::Config{});
+    expedition::ExpeditionState journey(quest::FindQuest("cargo"), progression::Config{}, ReadCaravanSettings());
     journey.materials = 7;
     journey.Advance("danger", Purchase::Armor);
     journey.Advance("danger3", Purchase::Drive);
@@ -2406,6 +2591,8 @@ void VerifyExpedition()
     headless["playerCenterX"] = headless.at("trialEndX");
     headless["playerCenterY"] = headless.at("baseCenterY").get<float>() + 64;
     files.jsonIO.Write(stagePath, headless);
+    VerifyCaravanSettings();
+    VerifyCaravanDefense();
     VerifyCaravanBoundary();
     const std::array<int,4> routePattern{0,1,1,0}; // 両方向の切替と同じルートの連続を通す。
     for (int pattern : {0,1}) for (const auto id : {"pilgrim", "cargo"})
@@ -2413,7 +2600,7 @@ void VerifyExpedition()
         auto& campaign = gameSystem::AppCtx::Campaign();
         require(campaign.StartNew(), "Fresh campaign for five-section expedition");
         if (std::string(id) == "cargo") campaign.RecordClear("pilgrim");
-        expedition::ExpeditionState initial(quest::FindQuest(id), progression::Config{});
+        expedition::ExpeditionState initial(quest::FindQuest(id), progression::Config{}, ReadCaravanSettings());
         initial.health -= 30;
         initial.growth.AddExperience(28); // 旧Lv5上限を越える状態で区間継承を確認する。
         while (initial.growth.Pending() > 0)
@@ -2725,7 +2912,7 @@ void VerifyQuestEnemyComposition()
         }
         for (int fps : {30,60,120})
         {
-            expedition::ExpeditionState state(quest, progression::Config{});
+            expedition::ExpeditionState state(quest, progression::Config{}, ReadCaravanSettings());
             for (int section = 0; section < 5; ++section)
             {
                 if (section > 0) state.Advance(state.CurrentNode().next.at(section % 2));

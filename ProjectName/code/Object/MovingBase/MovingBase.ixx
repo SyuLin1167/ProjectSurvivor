@@ -1,6 +1,7 @@
 ﻿export module Object.MovingBase;
 import Object.GameObject;
 import Expedition.MagicShield;
+import Expedition.CaravanUpgradeConfig;
 import Component.CombatEffect;
 import Component.Animator;
 import Asset.ArcaneCaravan;
@@ -24,6 +25,7 @@ export namespace object
         CaravanCarry carry{};
         int shields{}; // 今回だけの予約防御回数。
         int magicLevel{};
+        expedition::MagicRules magic{}; // 未取得の単区間試験では防御を使わない。
         float driveMultiplier = 1.0f;
         int section{}; // 遠征は1始まり。単区間試験のみ0。
         bool finalSection = true;

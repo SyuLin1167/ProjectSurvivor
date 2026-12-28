@@ -2,7 +2,7 @@
 #include <DxLib.h>
 module Scene.Relay;
 import Scene.Play;
-import Expedition.MagicShield;
+import Expedition.CaravanUpgradeConfig;
 import Expedition.ExpeditionMap;
 import Scene.Title;
 import Quest.QuestText;
@@ -147,30 +147,32 @@ namespace scene
         else
             DrawString(x, 666, "ルートを選択してください", GetColor(230,230,230));
         const auto color = GetColor(210, 230, 245);
+        const auto& upgrades = m_state.Upgrades();
         int column = x + offerOffset;
         for (const auto& offer : expedition::offers)
         {
             const auto quote = m_state.Quote(offer.type);
             const auto reason = quote.unavailable;
             if (offer.type == expedition::Purchase::Shield)
-                DrawFormatString(column, 775, color, "次区間のみ %d回防御", expedition::shieldHits);
+                DrawFormatString(column, 775, color, "次区間のみ %d回防御", upgrades.shieldHits);
             else if (offer.type == expedition::Purchase::Armor)
                 DrawFormatString(column, 775, color, "Lv.%d/%d  最大HP +%d/段階",
-                    m_state.armorLevel, expedition::armorLimit, expedition::armorBonus);
+                    m_state.armorLevel, upgrades.armorLimit, upgrades.armorBonus);
             else if (offer.type == expedition::Purchase::Magic)
             {
-                using Magic = expedition::MagicShield;
                 if (!m_state.magicLevel)
-                    DrawFormatString(column, 775, color, "Lv.0 → 各区間開始時%d回", Magic::startHits);
-                else if (m_state.magicLevel < Magic::limit)
-                    DrawFormatString(column, 775, color, "Lv.%d → 無傷%d秒で再付与", m_state.magicLevel, Magic::seconds);
-                else
+                    DrawFormatString(column, 775, color, "Lv.0 → 各区間開始時%d回", upgrades.magic.startHits);
+                else if (m_state.magicLevel >= expedition::MagicRules::RechargeLevel)
                     DrawFormatString(column, 775, color, "Lv.%d  自動再付与あり", m_state.magicLevel);
+                else if (m_state.magicLevel < upgrades.magicLimit)
+                    DrawFormatString(column, 775, color, "Lv.%d → 無傷%d秒で再付与", m_state.magicLevel, upgrades.magic.seconds);
+                else
+                    DrawFormatString(column, 775, color, "Lv.%d  各区間開始時%d回", m_state.magicLevel, upgrades.magic.startHits);
             }
             else if (offer.type == expedition::Purchase::Interceptor)
                 DrawString(column, 775, m_state.interceptor ? "Lv.1  自動迎撃中" : "Lv.0 → 最寄りの敵1体を攻撃", color);
             else if (offer.type == expedition::Purchase::Drive)
-                DrawFormatString(column, 775, color, "Lv.%d  移動速度 +%d%%", m_state.driveLevel, expedition::driveBonusPercent);
+                DrawFormatString(column, 775, color, "Lv.%d  移動速度 +%d%%", m_state.driveLevel, upgrades.drivePercent);
             else
                 DrawString(column, 775, "購入せず持ち越す", color);
             DrawFormatString(column, 808, reason ? GetColor(255, 160, 140) : color,

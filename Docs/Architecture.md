@@ -112,12 +112,53 @@ requiredXp は従来どおり4個の整数（各1～1000000）。xpIncreasePerLe
 
 [Player](../ProjectName/code/Object/Character/Player/Player.ixx) の Size と MoveSpeed は読み取り用に値を返す。PlayerData は Player が所有し、外部から変更しない。迎撃は引き続き初期攻撃設定から独立に計算する。
 
+## キャラバン強化の設定
+
+新規出発・Retry で [Play](../ProjectName/code/Scene/Play/Play.cpp) が [CaravanUpgradeConfig.json](../ProjectName/resources/data/CaravanUpgradeConfig.json) を既存の LoadConfig で読み、[CaravanUpgradeConfig::FromJson](../ProjectName/code/Expedition/CaravanUpgradeConfig.ixx) が全項目を検証する。ルートと各グループは表のキーだけを持つオブジェクト。省略、未知キー、null、真偽値、文字列、非有限値、範囲外は拒否する。ファイル欠落時も既存の読み込み失敗経路へ伝え、既定値に差し替えない。
+
+### 移行前後の照合
+
+移行前は main ea1a438 の ExpeditionState.ixx、MagicShield.ixx、Play.cpp を参照。費用は納品済み素材の個数。迎撃の3倍率以外は整数を必須とする。
+
+|JSONのキー|移行前|配布値|許容範囲|
+|---|---:|---:|---|
+|shield.cost|1|1|1～9個|
+|shield.hits|2|2|1～9回|
+|armor.cost|2|2|1～9個|
+|armor.bonusHp|20|20|1～100 HP/段階|
+|armor.maxLevel|2|2|1～2段階|
+|magic.cost|2|2|1～9個|
+|magic.maxLevel|2|2|1～2段階|
+|magic.startHits|1|1|1～capacity 回|
+|magic.capacity|1|1|1～9回|
+|magic.seconds|20|20|1～60秒|
+|interceptor.cost|2|2|1～9個|
+|interceptor.damageScale|0.5|0.5|0.1～1倍|
+|interceptor.rangeScale|0.6|0.6|0.1～1倍|
+|interceptor.intervalScale|1.5|1.5|0.1～10倍|
+|drive.cost|2|2|1～9個|
+|drive.bonusPercent|15|15|1～100%|
+
+### 入力範囲の根拠
+
+- 最後の中継までに温存できる最大素材は、現在の探索地点と旧道補正で2＋3＋2＋2＝9個。装甲・魔導は現行の2段階まで、迎撃・駆動は1段階固定。装甲は段階あたり100 HPまでとし、依頼HP上限1000に加えても最大1200に収める。
+- 防御は車体表示で扱う個々の回数を一桁に限定し、開始回数が保持上限を超える設定を拒否する。待機は秒単位の表示に合わせて1秒以上、通常区間の基準時間60秒以下。短い区間や終盤の被弾では満了しない場合がある。
+- 迎撃は初期性能の10%以上、威力と射程はプレイヤー初期値以内に限定する。間隔は初期0.4～0.8秒に対し0.04～8秒。30fpsでも最短間隔が1フレームを上回る。駆動は基礎80u/秒の2倍までとし、プレイヤー基礎速度240u/秒より低く保つ。これらは設定の受付範囲であり、調整後の難易度を保証するものではない。
+
+### 寿命と適用先
+
+- ExpeditionState が検証済み設定を値で保持する。Snapshot・Relay・次区間はこの値を引き継ぐ。Upgrades の参照は所有する遠征値が有効な間だけ借りる。更新・描画中の再読込はない。
+- Relay は費用・購入可否・決済後残高を Quote から、説明の効果量を同じ遠征設定から得る。Advance が決済し、装甲は最大HPだけを増やした後に経路回復を行う。
+- CaravanStart には一時防御の予約、魔導段階と MagicRules、駆動倍率をコピーする。MovingBase は魔導 → 一時 → 本体の順に被弾を処理する。魔導再付与は Lv.2 固定で、購入上限を1に下げても Lv.1 では解放しない。魔導を使い切った後、待機中の本体被弾で時計をリセットし、一時防御で防いだ場合は経過を維持する。満了時は保持上限まで補充し、次区間では開始回数に戻す。最終探索帰還は購入設定と独立して一度だけ2回分。
+- Interception は初期攻撃値だけを入力とし、Play の迎撃が計算結果を保持する。成長・経路・一時ブーストは参照しない。
+- project.vcxproj の CopyCaravanUpgradeConfig が出力先の resources/data に配置する。配布時は既存の resources 一式に含める。起動時の Execution による再コピーもあるため、開発時の調整は配布元JSONで行い、試験用変更は .verification 内に分離する。
+
 ## 区間境界と中継購入
 
 1. 新規出発・Retry では ExpeditionState が選択依頼の初期HPと最大HPから始まる。継続時は前区間の Snapshot に出発決済と進入回復を適用した値を使う。
 2. Play の生成時に ExpeditionState::TakeCaravanStart が CaravanStart を組み立て、予約防御回数を一度だけ取り出して予約をゼロにする。区間番号・終端判定・地点補正は現ノードから、駆動倍率・魔導段階は遠征強化から導く。MovingBase は構築時だけ入力を借り、区間中に遠征値を参照しない。
 3. 区間中は MovingBase の値が正本。Play::Snapshot は遠征値をコピーし、MovingBase::CarryOver の CaravanCarry（現在HP、最大HP、納品済み素材）で境界値を更新する。未納品の運搬分、地点フラグ、一時防御の残り、魔導防御の再付与タイマーは次区間に渡さない。経路倍率も成長値に書き込まない。
-4. Relay は経路と購入候補を一つずつ仮選択する。ExpeditionState::Quote は固定費用表から PurchaseQuote（名称、費用、決済後残高、不可理由）を返す。上限を素材不足より優先し、不可時は残高を決済に使わない。ボタン、費用、選択後残高の表示はこの見積もりを参照する。将来段階別費用にする場合も価格の算出箇所は Quote に限定する。
+4. Relay は経路と購入候補を一つずつ仮選択する。ExpeditionState::Quote は遠征設定の固定費用から PurchaseQuote（名称、費用、決済後残高、不可理由）を返す。上限を素材不足より優先し、不可時は残高を決済に使わない。ボタン、費用、選択後残高の表示はこの見積もりを参照する。将来段階別費用にする場合も価格の算出箇所は Quote が呼ぶ Cost に限定する。
 5. Relay::Continue は選択済みで出発前の場合だけ遠征値をコピーする。Advance が接続・生存を検査し、見積もりを再取得して購入可能ならその残高を採用する。温存は費用ゼロ。装甲購入は最大HPだけを増やし、その後で進入回復を新上限まで適用する。読み込み背景の Relay が保持する値は変えない。
 
 ## 値の変更責務と寿命
@@ -125,7 +166,7 @@ requiredXp は従来どおり4個の整数（各1～1000000）。xpIncreasePerLe
 |所有者・保持者|境界と失効条件|
 |---|---|
 |CampaignSession|クリア済み依頼を保存する。遠征の途中状態は保存しない|
-|Play 内の Interceptor|区間ごとに初期射程×0.6、威力×0.5、間隔×1.5で設定。Update が攻撃待ちと表示残りを秒単位で進める。AttackNearest の対象と命中列は呼び出し内だけ保持。撃破位置は当該フレームの値。VisibleBeam は命中位置と経過秒数を0.14秒の表示中だけ値で渡す|
+|Play 内の Interceptor|区間ごとに初期射程・威力・間隔に遠征設定の倍率を適用。Update が攻撃待ちと表示残りを秒単位で進める。AttackNearest の対象と命中列は呼び出し内だけ保持。撃破位置は当該フレームの値。VisibleBeam は命中位置と経過秒数を0.14秒の表示中だけ値で渡す|
 |Play 内の CombatDrops・ExperienceDrops|区間内のアイテムと経験値粒を所有。CombatDrops は有効時だけ生成し、基底シーンの衝突管理器を借用。回収済み経験値は TakeExperience で一度だけ遠征の成長へ移す|
 |Play 内の ExpeditionState|遠征成長を所有。LevelUp は下位 Play が残る Pop まで借用。シーン生成ラムダの this を非同期に持ち出さない|
 |MovingBase|区間中の実HP・納品素材・運搬・防御残数を更新。最大HPは区間内で固定|

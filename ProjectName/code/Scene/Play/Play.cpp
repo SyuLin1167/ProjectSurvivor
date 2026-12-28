@@ -6,6 +6,7 @@ module Scene.Play;
 import MyLib.KeyStatus;
 import MyLib.Shape.Rect;
 import Scene.Title;
+import Expedition.CaravanUpgradeConfig;
 import Scene.Result;
 import Scene.LevelUp;
 import Scene.Relay;
@@ -82,7 +83,9 @@ namespace scene
         }
     }
 
-    Play::Play(std::string id) : Play(expedition::ExpeditionState(LoadDepartureQuest(id), LoadConfig<progression::Config>("ProgressionConfig"))) {}
+    Play::Play(std::string id) : Play(expedition::ExpeditionState(LoadDepartureQuest(id),
+        LoadConfig<progression::Config>("ProgressionConfig"),
+        LoadConfig<expedition::CaravanUpgradeConfig>("CaravanUpgradeConfig"))) {}
 
     Play::Play(expedition::ExpeditionState state) : Play(LoadConfig<stage::StageConfig>("Phase1Config"), std::move(state)) {}
 
@@ -105,7 +108,7 @@ namespace scene
         }
         const auto initial = LoadConfig<combat::PlayerAttackConfig>("PlayerAttackConfig");
         m_player = new object::Player(world, initial);
-        m_interceptor.Configure(initial);
+        m_interceptor.Configure(m_expedition.Upgrades().Interception(initial));
         m_objManager->AddObject(m_player);
         auto* map = new object::Map(world, m_expedition.CurrentNode().terrain);
         m_objManager->AddObject(map);
@@ -166,9 +169,9 @@ namespace scene
         m_growthDirty = false;
     }
 
-    void Play::Interceptor::Configure(const combat::PlayerAttackConfig& initial)
+    void Play::Interceptor::Configure(const combat::PlayerAttackConfig& attack)
     {
-        m_attack = {initial.Range * 0.6f, initial.Damage * 0.5f, initial.Interval * 1.5f};
+        m_attack = attack;
     }
 
     std::optional<math::Vector2f> Play::Interceptor::Update(float dt, object::ObjectManager& objects,
