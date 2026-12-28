@@ -91,9 +91,9 @@ export namespace scene
         class Interceptor
         {
         public:
-            /// <summary>経路・成長・ブースト適用前の基礎値から迎撃性能を決める。</summary>
-            /// <param name="initial">プレイヤーの初期攻撃設定。</param>
-            void Configure(const combat::PlayerAttackConfig& initial);
+            /// <summary>区間の迎撃専用設定を値で保持する。</summary>
+            /// <param name="attack">初期値から計算済みの車体迎撃設定。</param>
+            void Configure(const combat::PlayerAttackConfig& attack);
             /// <summary>敵の更新前に表示と攻撃の残り時間を進め、最寄りの一体を攻撃する。</summary>
             /// <param name="dt">このフレームの経過秒数。</param>
             /// <param name="objects">対象の検索に使う区間の管理器。</param>

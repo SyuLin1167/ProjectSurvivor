@@ -1,0 +1,7 @@
+{
+  "shield": { "cost": 1, "hits": 2 },
+  "armor": { "cost": 2, "bonusHp": 20, "maxLevel": 2 },
+  "magic": { "cost": 2, "maxLevel": 2, "startHits": 1, "capacity": 1, "seconds": 20 },
+  "interceptor": { "cost": 2, "damageScale": 0.5, "rangeScale": 0.6, "intervalScale": 1.5 },
+  "drive": { "cost": 2, "bonusPercent": 15 }
+}

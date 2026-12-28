@@ -17,7 +17,7 @@ namespace object
 {
     MovingBase::MovingBase(const stage::StageConfig& config, const CaravanStart& start)
         : m_finalSection(start.finalSection),
-          m_materials(start.carry.materials), m_shields(start.shields), m_magic(start.magicLevel),
+          m_materials(start.carry.materials), m_shields(start.shields), m_magic(start.magicLevel, start.magic),
           m_driveMultiplier(start.driveMultiplier), m_maxHealth(start.carry.maxHealth),
           m_health(start.carry.health), m_config(config)
     {
@@ -65,7 +65,7 @@ namespace object
         arrival.event = [this]() {
             if (m_finalSection && m_sites[0].collected && !m_defenseGranted)
             {
-                m_shields += 2;
+                m_shields += 2; // 最終区間の探索帰還報酬。購入時の防御回数とは独立。
                 m_defenseGranted = true;
             }
             // 帰還ごとに未納品分だけ移す。地点の回収フラグは区間終了まで保持する。
