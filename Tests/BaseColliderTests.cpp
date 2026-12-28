@@ -1903,6 +1903,88 @@ void VerifyExperienceDrops()
     std::cout << "PASS: experience magnet, pickup, pause, cap and fresh trial\n";
 }
 
+/// <summary>移行前の増分・上限を配布値と旧形式に照合し、別ファイルで設定変更を確認する。</summary>
+void VerifyGrowthConfig()
+{
+    using namespace progression;
+    auto& io = gameSystem::AppCtx::FileSystem().jsonIO;
+    const auto source = io.Load("ProjectName/resources/data/ProgressionConfig.json");
+    auto legacy = source;
+    require(legacy.erase("upgrades") == 1 && source.at("upgrades").size() == 7, "All seven upgrade settings shipped");
+    // a86b29d の Multiplier、MaxTargetRank、MaxRangeRank から独立に固定した期待値。
+    constexpr float expected[]{0.20f, 0.15f, 0.10f, 0.25f, 0.0f, 0.20f};
+    for (const auto& data : {source, legacy})
+    {
+        const auto config = Config::FromJson(data);
+        ProgressionState growth(config);
+        growth.AddExperience(5047);
+        require(growth.Level() == 99 && growth.Pending() == 98 && growth.TargetCount() == 1 &&
+            growth.RankLimit(Upgrade::Targets) == 2 && growth.RankLimit(Upgrade::Range) == 3,
+            "Original level cap, base count and limits");
+        for (int i = 0; i < 6; ++i)
+        {
+            const auto type = static_cast<Upgrade>(i);
+            const auto choices = growth.Choices();
+            require(config.steps[i] == expected[i] && choices.size() == 3 && choices.front() == type,
+                "Original increments and candidate order");
+            require(growth.Select(type) && growth.Multiplier(type) == 1 + expected[i], "Original first rank");
+        }
+    }
+
+    auto edited = source;
+    edited["upgrades"] = {{"rangeMaxRank", 1}, {"rangeStep", 0.125}, {"targetMaxRank", 1},
+        {"magnetStep", 0.5}, {"movementStep", 0.125}, {"attackSpeedStep", 0.25}, {"damageStep", 0.5}};
+    const auto path = std::filesystem::absolute(".verification/growth-test.json");
+    io.Write(path, edited);
+    expedition::ExpeditionState state(quest::QuestConfig::FromJson(
+        io.Load("ProjectName/resources/data/Quests/Pilgrim.json")), Config::FromJson(io.Load(path)));
+    auto& growth = state.growth;
+    growth.AddExperience(200);
+    for (auto type : {Upgrade::Damage, Upgrade::AttackSpeed, Upgrade::Movement, Upgrade::Magnet,
+        Upgrade::Targets, Upgrade::Range})
+    {
+        const int pending = growth.Pending();
+        const auto preview = growth.Multiplier(type, true);
+        const auto targets = growth.TargetCount(true);
+        const auto range = growth.AttackRange(160, 0.8f, true);
+        require(growth.Pending() == pending && growth.Rank(type) == 0 && growth.Select(type),
+            "Preview never commits the edited definition");
+        require(growth.Multiplier(type) == preview, "Preview matches acquired rank");
+        if (type == Upgrade::Targets) require(growth.TargetCount() == targets, "Edited target preview");
+        if (type == Upgrade::Range) require(growth.AttackRange(160, 0.8f) == range, "Edited range preview");
+    }
+    // 下げた上限が候補窓に入る位置まで進め、除外後も3候補を順番どおり補う。
+    require(growth.Select(Upgrade::Damage) && growth.Select(Upgrade::AttackSpeed), "Advance candidate window");
+    const auto choices = growth.Choices();
+    require(choices.size() == 3 && choices[0] == Upgrade::Movement && choices[1] == Upgrade::Magnet &&
+        choices[2] == Upgrade::Damage && !growth.Select(Upgrade::Targets) && !growth.Select(Upgrade::Range) &&
+        growth.TargetCount(true) == 2 && growth.AttackRange(160, 1, true) == 180, "Edited caps and selection order");
+    auto next = state;
+    next.Advance("fog2");
+    const auto& carried = next.growth;
+    require(carried.Damage(10, 1.25f) == 25 && carried.AttackInterval(0.5f) == 0.5f / 1.5f &&
+        carried.MoveSpeed(240) == 270 && carried.MagnetRadius(160) == 240 &&
+        carried.AttackRange(160, next.CurrentNode().route.rangeMultiplier) == 144 && carried.TargetCount() == 2,
+        "Edited definitions and acquired ranks survive section copy");
+
+    for (const auto& patch : {json(nullptr), json::array(), json{{"damgeStep", 0.1}}, json{{"damageStep", true}},
+        json{{"magnetStep", "0.2"}}, json{{"movementStep", 0}}, json{{"attackSpeedStep", -0.1}},
+        json{{"attackSpeedStep", 0.5}}, json{{"rangeStep", 0.21}}, json{{"damageStep", 1.01}},
+        json{{"damageStep", (std::numeric_limits<double>::infinity)()}},
+        json{{"movementStep", (std::numeric_limits<double>::quiet_NaN)()}},
+        json{{"targetMaxRank", 2.0}}, json{{"targetMaxRank", 3}}, json{{"rangeMaxRank", 4}},
+        json{{"rangeMaxRank", 0}}, json{{"targetMaxRank", (std::numeric_limits<uint64_t>::max)()}}})
+    {
+        auto invalid = legacy;
+        invalid["upgrades"] = patch;
+        bool rejected = false;
+        try { (void)Config::FromJson(invalid); }
+        catch (const std::exception&) { rejected = true; }
+        require(rejected, "Reject invalid explicit upgrade definition");
+    }
+    std::cout << "PASS: growth defaults, legacy, edited JSON, previews, carry and invalid inputs\n";
+}
+
 /// <summary>強化の仮表示と選択後の一致、実攻撃の境界・対象数・待ち時間を確認する。</summary>
 void VerifyAbilityPreview()
 {
@@ -1916,7 +1998,7 @@ void VerifyAbilityPreview()
         const auto rank = growth.Rank(choice);
         const auto count = growth.TargetCount(true);
         const auto range = growth.AttackRange(160, 0.8f, true);
-        const auto multiplier = growth.Multiplier(choice, 1);
+        const auto multiplier = growth.Multiplier(choice, true);
         require(growth.Pending() == pending && growth.Rank(choice) == rank, "Preview does not commit growth");
         require(growth.Select(choice), "Expected upgrade remains available");
         if (choice == Upgrade::Targets) require(count == growth.TargetCount(), "Preview matches target count");
@@ -2030,6 +2112,7 @@ void VerifyProgression()
         require(rejected, "Invalid curve increment rejected without coercion");
     }
     ActivateTestContext();
+    VerifyGrowthConfig();
     VerifyAbilityPreview();
     object::ObjectManager objects;
     auto world = ReadStageConfig();

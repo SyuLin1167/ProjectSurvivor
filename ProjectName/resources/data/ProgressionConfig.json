@@ -1,4 +1,13 @@
 {
   "requiredXp": [3, 4, 5, 6],
-  "xpIncreasePerLevel": 1
+  "xpIncreasePerLevel": 1,
+  "upgrades": {
+    "damageStep": 0.20,
+    "attackSpeedStep": 0.15,
+    "movementStep": 0.10,
+    "magnetStep": 0.25,
+    "targetMaxRank": 2,
+    "rangeStep": 0.20,
+    "rangeMaxRank": 3
+  }
 }

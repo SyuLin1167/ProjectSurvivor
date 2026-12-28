@@ -77,9 +77,27 @@ Play::Update が呼び出し順とコマンドを返す時点を決める。事�
 - DrawBossStatus は遭遇前のパネルを省き、生成失敗時はHPを読まず空の値を渡す。DrawExpeditionStatus は成長・区間について同フレームの表示値を渡す。名前の借用は呼び出し中に限る。
 - [UI.PlayHud](../ProjectName/code/UI/PlayHud/PlayHud.ixx) の DrawInterceptorBeam、DrawBossPanel、DrawExpeditionStatus が描画する。これらは Play を参照せず、敵や遠征状態を保持しない。
 
+## プレイヤー成長設定
+
+新規遠征（Retry を含む）の Play が [ProgressionConfig.json](../ProjectName/resources/data/ProgressionConfig.json) を読み、progression::Config::FromJson で検証する。ExpeditionState 内の ProgressionState が設定と実際の取得段階を別々に所有する。Snapshot → Relay → 次区間では両方を値で引き継ぎ、再読込しない。設定の変更は次の新規遠征から反映する。
+
+requiredXp は従来どおり4個の整数（各1～1000000）。xpIncreasePerLevel は0～1000000の整数で省略時1。upgrades は以下のキーを持つオブジェクト。オブジェクト全体または個別キーがなければ移行前 a86b29d の値を使う。明示した null、型違い、非有限値、未知のキーはエラーとする。配列順や日本語表示名には依存しない。
+
+|upgrades 内のキー|配布値・既定値|許容範囲と用途|
+|---|---:|---|
+|damageStep|0.20|0.01～1。威力倍率の1段階分|
+|attackSpeedStep|0.15|0.01～47/98。攻撃間隔の除数に加算|
+|movementStep|0.10|0.01～1。移動速度倍率の1段階分|
+|magnetStep|0.25|0.01～1。経験値吸引半径倍率の1段階分|
+|targetMaxRank|2|整数1～2。基礎1体に加算、最大3体|
+|rangeStep|0.20|0.01～0.20。射程倍率の1段階分|
+|rangeMaxRank|3|整数1～3。経路適用前に最大1.6倍|
+
+増分は比率で、0.20 は1段階につき基礎の20%分。1%を最小とし、1段階の増加を基礎1個分までに抑える。レベル99までの98回をすべて同一強化に使っても倍率は99以下。攻撃速度は基礎間隔の最小0.4秒を使い、0.4 ÷ (1 + 98 × 増分) ≥ 1/120 秒を満たす範囲に限定する。弾数と射程は既存の上限を超えない。これらは入力制約であり、範囲外の設定を丸めて採用しない。
+
 ## プレイヤー能力の計算と参照
 
-[ProgressionState](../ProjectName/code/Progression/ProgressionState.ixx) が遠征内の取得段階を保持する。Multiplier は段階ごとの増分表から倍率を求める。以下の計算は基礎値を入力とし、前回の実効値を入力に戻さない。経路倍率は現在の MapNode から渡し、成長に保存しない。
+[ProgressionState](../ProjectName/code/Progression/ProgressionState.ixx) が遠征内の取得段階を保持する。Multiplier は設定した増分と取得段階から 1＋増分×段階 を求める。以下の計算は基礎値を入力とし、前回の実効値を入力に戻さない。経路倍率は現在の MapNode から渡し、成長に保存しない。
 
 |能力・単位|基礎値の定義|計算と利用先|
 |---|---|---|
@@ -90,7 +108,7 @@ Play::Update が呼び出し順とコマンドを返す時点を決める。事�
 |移動速度（u/秒）|StageConfig.PlayerSpeed|MoveSpeed で基礎×成長。Player::ApplyProgression が両軸の値と MoveWithKey::SetSpeed を同期する|
 |経験値吸引半径（u）|ExperienceDrops::MagnetRadius|MagnetRadius で基礎×成長。Play::ApplyGrowth が区間内の ExperienceDrops に設定。取得判定半径は変更しない|
 
-[LevelUp](../ProjectName/code/Scene/LevelUp/LevelUp.cpp) は提示された候補だけを一段上げて仮計算する。射程と対象数には戦闘と同じ関数を使い、残り4種は成長倍率を基礎値比で表示する。攻撃速度の表示は間隔の除数であり、区間効果・一時ブーストを含めない。選択確定時の Select だけが段階と保留数を更新し、全選択後に Play が適用する。候補順と上限除外は Choices に残す。段階表と上限定数を共有し、除算や体数を一律の倍率に変換するテンプレートは使わない。
+[LevelUp](../ProjectName/code/Scene/LevelUp/LevelUp.cpp) は提示された候補だけを一段上げて仮計算する。射程と対象数には戦闘と同じ関数を使い、残り4種は成長倍率を基礎値比で表示する。攻撃速度の表示は間隔の除数であり、区間効果・一時ブーストを含めない。選択確定時の Select だけが段階と保留数を更新し、全選択後に Play が適用する。候補順と上限除外は Choices に残す。RankLimit は候補除外、仮段階、最大段階表示で同じ設定を参照する。除算や体数を一律の倍率に変換するテンプレートは使わない。
 
 [Player](../ProjectName/code/Object/Character/Player/Player.ixx) の Size と MoveSpeed は読み取り用に値を返す。PlayerData は Player が所有し、外部から変更しない。迎撃は引き続き初期攻撃設定から独立に計算する。
 
