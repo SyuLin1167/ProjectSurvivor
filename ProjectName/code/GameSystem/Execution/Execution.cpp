@@ -18,10 +18,13 @@ namespace gameSystem
     {
         AppCtx::Activate();
 
-        //リソースフォルダをデバッグ・リリースフォルダへコピー
-        fs::path resourcesSrc = AppCtx::FileSystem().GetExeDir() / "../../resources";
-        fs::path resourcesDst = AppCtx::FileSystem().GetResourcesDir();
-        AppCtx::FileSystem().CopyDir(resourcesSrc, resourcesDst);
+        // 開発ツリーのビルド出力だけを同期する。単体起動時は exe 隣の resources を使い、
+        // 無関係な上位フォルダから同名の素材を取り込まない。
+        const auto projectDir = AppCtx::FileSystem().GetExeDir().parent_path().parent_path();
+        if (fs::is_regular_file(projectDir / "2DGameSample.sln"))
+        {
+            AppCtx::FileSystem().CopyDir(projectDir / "resources", AppCtx::FileSystem().GetResourcesDir());
+        }
 
         //ゲーム実行に必要なクラスのインスタンスを生成、初期化
         Window::Init();
