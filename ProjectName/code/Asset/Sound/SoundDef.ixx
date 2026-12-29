@@ -30,9 +30,9 @@ export namespace asset
         SoundDef() = default;
         ~SoundDef() = default;
 
-        int8_t soundType;        // サウンドの種類
-        int8_t playType;        // 再生タイプ
+        int8_t soundType{};        // サウンドの種類
+        int8_t playType{};        // 再生タイプ
         std::string name;       // サウンド名
-        int volume;             // 個別ボリューム
+        int volume{};             // 個別ボリューム
     };
 }

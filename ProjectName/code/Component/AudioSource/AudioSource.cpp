@@ -48,10 +48,10 @@ namespace component
         if (sound.soundDef.soundType == SOUNDTYPE_SE_ONCE)
         {
             int handle = DuplicateSoundMem(sound.handle);
-            PlaySoundMem(handle, DX_PLAYTYPE_BACK);
-
-            // 再生終了後に自動削除
-            SetPlayFinishDeleteSoundMem(TRUE, handle);
+            if (handle < 0) return;
+            // 複製音の自動解放を設定できない場合は、この場で回収する。
+            if (PlaySoundMem(handle, DX_PLAYTYPE_BACK) < 0 || SetPlayFinishDeleteSoundMem(TRUE, handle) < 0)
+                DeleteSoundMem(handle);
             return;
         }
 
@@ -60,7 +60,7 @@ namespace component
         {
             PlaySoundMem(sound.handle, DX_PLAYTYPE_LOOP, false);
         }
-        else if(m_states[soundName] == SoundState::STOP)
+        else if (m_states[soundName] == SoundState::STOP || CheckSoundMem(sound.handle) == FALSE)
         {
             PlaySoundMem(sound.handle, DX_PLAYTYPE_LOOP);
         }

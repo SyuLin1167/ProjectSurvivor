@@ -191,3 +191,14 @@ Graph と DivisionGraph は通常画像1枚または分割全枠を [PendingGrap
 5. 中断時は Loading のキャンセル通知とワーカー終了待ちの後、未実行の確認・登録を実行せずに破棄する。一時所有の破棄時に WaitHandleASyncLoad で DxLib 内部の処理終了を待ち、有効な未登録分だけ DeleteGraph する。終了時は Execution がシーン、AppCtx の登録済みアセット、最後に Library の順で破棄する。DxLib_End 後まで画像を保持しない。
 
 この経路は画像専用。音声やマップの登録処理には画像の所有規則を適用しない。
+
+## 音声の寿命と非同期API
+
+現行のゲームシーンには音声の登録・再生箇所はない。素材の配置だけでは登録されない。以下は [Sound](../ProjectName/code/Asset/Sound/Sound.cpp) を利用する際の契約。
+
+- AssetManager::LoadAsync は対象の CreateHandleAsync を呼ぶ。DxLib の処理が非同期になるかは SetUseASyncLoadFlag と対象APIが決める。LoadingContext は呼び出しスレッドの登録先で、非同期フラグを切り替えない。
+- LoadingScene はメインスレッドでフラグを有効にし、Context を作ってから次シーンを構築する。Run 前に画像と音声を予約し、GRAPH → SOUND の順に PumpMain で確認する。各段階のワーカーは同期だけを担当する。LoadingScene 破棄時はフラグを戻し Context を解放する。Context 外の CreateHandleAsync と同期の CreateHandle はその場で完了を待つ。フラグだけが有効でも呼び出し側には即時復帰しない。
+- SE の LoadSoundMem と BGM の LoadBGM はともにサウンドハンドルを返す。PendingSound は新しい定義と番号を持ち、CheckHandleASyncLoad の完了と GetHandleASyncLoadResult の成功を確認する。同名予約は要求順に登録する。登録枠確保後に定義と番号を反映し、旧番号を回収する。失敗時は旧登録を保持する。
+- メインスレッドの確認・登録処理だけが一時所有を共有する。中断時はワーカー終了後、未実行の予約を破棄し、WaitHandleASyncLoad 後も有効な番号だけ DeleteSoundMem する。DxLib が無効化した失敗分は再削除しない。
+- AddSound のファイル省略は定義だけの更新。DeleteHandle は番号を -1 に戻して定義を残し、DeleteSound は項目も消す。GetSound の番号は交換・削除までの借用で、AudioSource は操作ごとに取得する。単発SEの複製は再生終了時にDxLibが削除し、再生または自動削除設定に失敗した場合は呼び出し側が回収する。
+- 登録先の Sound は予約より長く生存させる。Execution 終了時はシーンと Loading を破棄してから AppCtx の AssetManager が登録済み音声を解放し、最後に Library が DxLib_End を呼ぶ。
