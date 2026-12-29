@@ -151,7 +151,7 @@ namespace scene
                 if (m_coroutine.handle.done())
                 {
                     task::LoadingContext::Get()->PumpMain();
-                    if (m_failed)
+                    if (m_failed || task::LoadingContext::Get()->HasFailed())
                     {
                         return OnLoadFailed();
                     }

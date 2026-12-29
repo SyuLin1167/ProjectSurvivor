@@ -52,6 +52,11 @@ export namespace task
         /// </summary>
         void StartLoading();
 
+        /// <summary>GRAPH段階でメインスレッドだけが確認・登録する画像を予約する。Run前に呼ぶ。</summary>
+        /// <param name="ready">完了なら真、処理中なら偽。失敗は例外で通知する。</param>
+        /// <param name="commit">完了後の登録。中断時は実行せず破棄する。</param>
+        void AddGraphTask(std::function<bool()> ready, std::function<void()> commit);
+
         /// <summary>
         /// タスクの登録(登録のみで実行はしない。メインスレッド専用)
         /// </summary>
@@ -121,6 +126,15 @@ export namespace task
         /// レベル順にタスクを実行(ワーカー側)
         /// </summary>
         void Execute();
+
+        struct GraphTask
+        {
+            std::function<bool()> ready;
+            std::function<void()> commit;
+        };
+        std::vector<GraphTask> m_graphs; // メインスレッド専用。ワーカーは段階の同期だけを行う。
+        std::atomic<bool> m_graphActive{ false };
+        std::atomic<bool> m_graphDone{ false };
 
         /// <summary>
         /// 1タスクを例外安全に実行

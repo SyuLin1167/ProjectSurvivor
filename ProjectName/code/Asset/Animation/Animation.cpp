@@ -48,18 +48,15 @@ namespace asset
 
     void Animation::CreateAnim(const AnimationDef& animDef)
     {
-        m_animations[animDef.name] = { m_divGraph->GetHandle(animDef.name), animDef };
-        if (animDef.endFrame == 0)
-        {
-            m_animations[animDef.name].second.endFrame = m_divGraph->GetTotalDiv(animDef.name);
-        }
+        // 分割画像はまだ読み込み中の場合があるため、配列のアドレスを保存しない。
+        m_animations[animDef.name] = { animDef.name, animDef };
     }
 
     void Animation::CreateAnimCategory(const std::string& category, const std::vector<AnimationDef> animDefs)
     {
         for (auto& def : animDefs)
         {
-            m_animations[def.name] = { m_divGraph->GetHandle(category), def };
+            m_animations[def.name] = { category, def };
         }
     }
 

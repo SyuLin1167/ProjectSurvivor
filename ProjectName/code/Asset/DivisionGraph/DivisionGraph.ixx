@@ -98,6 +98,11 @@ export namespace asset
         }
 
     private:
+        /// <summary>同期・非同期で登録と失敗時の解放を共有する。</summary>
+        /// <param name="name">登録名。</param>
+        /// <param name="file">画像の相対パス。</param>
+        /// <param name="async">読み込みシーンで登録を予約する場合は真。</param>
+        void Load(const std::string& name, const std::string& file, bool async);
         /// <summary>
         /// ハンドル情報
         /// </summary>

@@ -55,6 +55,22 @@ namespace task
 		m_totalTasks.fetch_add(1);
 	}
 
+	void Loading::AddGraphTask(std::function<bool()> ready, std::function<void()> commit)
+	{
+		if (m_graphs.empty())
+		{
+			// 画像数によらず待機タスクは一つ。中断時は PumpMain を待たずに終了する。
+			AddTask(GRAPH, [this]() {
+				m_graphActive.store(true);
+				while (!m_graphDone.load() && !m_cancel.load() && !m_failed.load())
+				{
+					std::this_thread::sleep_for(std::chrono::milliseconds(1));
+				}
+			});
+		}
+		m_graphs.push_back({ std::move(ready), std::move(commit) });
+	}
+
 	void Loading::Run()
 	{
 		// すでに実行中なら何もしない
@@ -110,8 +126,27 @@ namespace task
 		// メインスレッドで実行する処理を実行
 		for (auto& commit : commits)
 		{
-			commit();
+			RunTask(commit);
 		}
+
+		if (!m_graphActive.load() || m_graphDone.load() || HasFailed()) return;
+		// 同名の再読込も要求順に確定する。登録は次の PumpMain まで保留できる。
+		for (auto& graph : m_graphs)
+		{
+			if (!graph.commit) continue;
+			try
+			{
+				if (!graph.ready()) return;
+				PostToMain(std::move(graph.commit));
+				graph = {};
+			}
+			catch (const std::exception& error)
+			{
+				ReportFailure(error.what());
+				return;
+			}
+		}
+		m_graphDone.store(true);
 	}
 
 	void Loading::RunTask(const std::function<void()>& task)
