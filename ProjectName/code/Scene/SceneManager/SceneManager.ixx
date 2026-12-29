@@ -80,7 +80,7 @@ export namespace scene
         void ChangeScene();
 
         std::stack<std::shared_ptr<SceneBase>> m_nowScene;  //現在のシーン
-        SceneCmd m_pendingCmd;                              //次フレームに適用するコマンド
+        SceneCmd m_pendingCmd;                              //当該フレームの描画後に適用するコマンド
         bool m_isRunning;                                   //ゲームループ継続フラグ
     };
 }

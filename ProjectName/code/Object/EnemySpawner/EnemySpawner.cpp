@@ -17,7 +17,7 @@ namespace object
         /// <param name="manager">現在の試行の所有者。</param>
         /// <param name="capacity">事前確保する最大個体数。</param>
         /// <returns>撃破済み・無効な個体を除いた中心座標。</returns>
-        std::vector<math::Vector2f> CollectActiveCenters(ObjectManager& manager, int capacity)
+        std::vector<math::Vector2f> CollectActiveCenters(const ObjectManager& manager, int capacity)
         {
             std::vector<math::Vector2f> centers;
             centers.reserve(capacity);

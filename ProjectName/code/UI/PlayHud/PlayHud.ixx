@@ -37,7 +37,7 @@ export namespace ui
     /// <param name="objects">現在のPlayに登録されたオブジェクト。</param>
     /// <param name="baseCenter">拠点中心のワールド座標（u）。</param>
     /// <returns>拠点から敵中心への差分。敵がいなければ空。</returns>
-    std::optional<math::Vector2f> NearestEnemyOffset(object::ObjectManager& objects, math::Vector2f baseCenter);
+    std::optional<math::Vector2f> NearestEnemyOffset(const object::ObjectManager& objects, math::Vector2f baseCenter);
 
     /// <summary>状態値を表示範囲へ制限し、既存の中心間距離・NEAR基準を求める。</summary>
     /// <param name="health">拠点の現在HP。</param>

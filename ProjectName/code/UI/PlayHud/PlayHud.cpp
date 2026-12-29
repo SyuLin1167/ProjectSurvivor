@@ -12,7 +12,7 @@ import Object.Enemy;
 
 namespace ui
 {
-    std::optional<math::Vector2f> NearestEnemyOffset(object::ObjectManager& objects, math::Vector2f baseCenter)
+    std::optional<math::Vector2f> NearestEnemyOffset(const object::ObjectManager& objects, math::Vector2f baseCenter)
     {
         std::optional<math::Vector2f> nearest;
         float bestSquared{};

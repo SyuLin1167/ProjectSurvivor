@@ -119,13 +119,11 @@ namespace object
         }
     }
 
-    std::vector<std::shared_ptr<GameObject>> ObjectManager::GetObjForTag(uint32_t tag)
+    std::vector<std::shared_ptr<GameObject>> ObjectManager::GetObjForTag(uint32_t tag) const
     {
-        if (m_objects.find(tag) != m_objects.end())
-        {
-            return m_objects[tag];
-        }
-        return {};
+        const auto it = m_objects.find(tag);
+        if (it == m_objects.end()) return {};
+        return it->second;
     }
 
     void ObjectManager::Draw()
