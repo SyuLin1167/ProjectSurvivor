@@ -179,3 +179,15 @@ requiredXp は従来どおり4個の整数（各1～1000000）。xpIncreasePerLe
 |AssetManager|登録したアセットを所有。Graph が画像ハンドルを解放する。Play は重複解放しない。ボスの MotionClip はアプリ寿命の定義を借用する|
 
 分離時は Play に順序と遷移判断を残す。登録、選択、回収、生成のタイミングが変わる場合は [開発運用](DevelopmentWorkflow.md) に従い影響と検証結果を記録する。
+
+## 画像の登録と中断
+
+Graph と DivisionGraph は通常画像1枚または分割全枠を [PendingGraphs](../ProjectName/code/Asset/PendingGraphs.h) に確保してから読み込みを開始する。同期呼び出しと LoadingContext のない呼び出しはその場で完了を確認する。非同期時の所有と実行順は次の通り。
+
+1. LoadingScene がメインスレッドでシーンを構築し、Run 前に Loading::AddGraphTask へ完了確認と登録処理を渡す。両者は同じ一時所有を共有する。登録先は AppCtx の AssetManager が所有し、Loading より長く生存する。
+2. GRAPH 段階の待機タスクはフラグだけを扱う。DxLib の画像操作は初期化したメインスレッドに限定する。LoadingScene は IsLoading 中も PumpMain を呼び続ける。完了待ちだけのループに置き換えない。
+3. PumpMain は要求順に全枠の処理終了と結果を確認し、成功分をメインキューへ移す。後続の PumpMain で登録枠を確保して交換する。例外は読み込み失敗として通知し、遷移直前にも失敗を確認する。交換前は旧画像が有効で、交換後は一時所有側が旧画像を回収する。
+4. Animation は画像キーと定義を保持する。GetAnim の配列は登録後から次の同名交換・削除までの借用。未登録時は null。フレーム数の自動決定は登録後に行う。
+5. 中断時は Loading のキャンセル通知とワーカー終了待ちの後、未実行の確認・登録を実行せずに破棄する。一時所有の破棄時に WaitHandleASyncLoad で DxLib 内部の処理終了を待ち、有効な未登録分だけ DeleteGraph する。終了時は Execution がシーン、AppCtx の登録済みアセット、最後に Library の順で破棄する。DxLib_End 後まで画像を保持しない。
+
+この経路は画像専用。音声やマップの登録処理には画像の所有規則を適用しない。

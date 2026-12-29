@@ -1,9 +1,10 @@
 module;
-#include <DxLib.h>
+#include "../PendingGraphs.h"
 #include <format>
-#include <future>
-#include <thread>
 #include <filesystem>
+#include <memory>
+#include <utility>
+#include <limits>
 
 module Asset.DivisionGraph;
 
@@ -14,124 +15,58 @@ namespace asset
 {
     DivisionGraph::~DivisionGraph()
     {
-        //確保した画像の解放
-        for (auto& info : m_handles)
-        {
-            for (int i = 0; i < info.second.handle.size(); i++)
-            {
-                DeleteGraph(info.second.handle[i]);
-            }
-            info.second.handle.clear();
-        }
+        for (const auto& entry : m_handles)
+            for (int handle : entry.second.handle) DeleteGraph(handle);
     }
 
     void DivisionGraph::CreateHandle(std::string handleName, std::string graphName)
     {
-        // 以前のハンドルを削除
-        DeleteHandle(handleName);
-
-        // 画像読み込み
-        auto fpath = gameSystem::AppCtx::FileSystem().Resolve(std::format("assets://{}", graphName));
-        int img = LoadGraph(fpath.string().c_str());
-
-        // 読み込んだ画像から分割読み込みに必要な情報を保存
-        int imgW, imgH;
-        GetGraphSize(img, &imgW, &imgH);
-        DeleteGraph(img);
-        int col = imgW / m_divW;
-        int row = imgH / m_divH;
-        int total = col * row;
-        m_handles[handleName].handle.resize(total);
-
-        //取得した情報から画像分割読み込み
-        LoadDivGraph(fpath.string().c_str(), total, col, row, m_divW, m_divH, m_handles[handleName].handle.data());
+        Load(handleName, graphName, false);
     }
 
     void DivisionGraph::CreateHandleAsync(std::string handleName, std::string graphName)
     {
-        // 以前のハンドルを削除
-        DeleteHandle(handleName);
+        Load(handleName, graphName, true);
+    }
 
-        // 画像を読み込まずにファイルから画像サイズを取得(非同期フラグの切り替えは不要)
-        auto fpath = gameSystem::AppCtx::FileSystem().Resolve(std::format("assets://{}", graphName));
-        int imgW = 0, imgH = 0;
+    void DivisionGraph::Load(const std::string& name, const std::string& file, bool async)
+    {
+        auto* loading = async ? task::LoadingContext::Get() : nullptr;
+        const auto path = gameSystem::AppCtx::FileSystem().Resolve(std::format("assets://{}", file)).string();
+        const auto fail = [&]() {
+            ErrorLogFmtAdd("DivisionGraph load failed: %s", file.c_str());
+            if (loading) loading->ReportFailure("DivisionGraph load failed: " + file);
+        };
 
-        // 存在しないファイルをDxLibへ渡すと内部でクラッシュするため事前確認
-        std::error_code ec;
-        if (!std::filesystem::exists(fpath, ec))
+        int width = 0, height = 0;
+        if (m_divW <= 0 || m_divH <= 0 || GetImageSize_File(path.c_str(), &width, &height) < 0)
+            return fail();
+        const int cols = width / m_divW;
+        const int rows = height / m_divH;
+        if (cols <= 0 || rows <= 0 || cols > (std::numeric_limits<int>::max)() / rows) return fail();
+        const int count = cols * rows;
+        auto pending = std::make_shared<asset_detail::PendingGraphs>(count);
+        if (LoadDivGraph(path.c_str(), count, cols, rows, m_divW, m_divH, pending->handles.data()) < 0)
+            return fail();
+
+        // 登録枠の確保が失敗しても旧画像と一時所有を維持する。交換後は旧画像だけが回収対象。
+        auto commit = [this, name, pending]() {
+            auto& entry = m_handles.try_emplace(name).first->second;
+            entry.handle.swap(pending->handles);
+        };
+        if (loading)
         {
-            ErrorLogFmtAdd("DivisionGraph file not found: %s", graphName.c_str());
-            if (task::LoadingContext::Get()) { task::LoadingContext::Get()->ReportFailure("DivisionGraph file not found: " + graphName); }
+            loading->AddGraphTask([pending]() { return pending->Ready(false); }, std::move(commit));
             return;
         }
-        if (GetImageSize_File(fpath.string().c_str(), &imgW, &imgH) == -1)
-        {
-            ErrorLogFmtAdd("DivisionGraph size acquisition failed: %s", graphName.c_str());
-            if (task::LoadingContext::Get()) { task::LoadingContext::Get()->ReportFailure("DivisionGraph size acquisition failed: " + graphName); }
-            return;
-        }
-
-        // 取得した情報から分割数を算出
-        int col = imgW / m_divW;
-        int row = imgH / m_divH;
-        int total = col * row;
-        if (total <= 0)
-        {
-            ErrorLogFmtAdd("DivisionGraph invalid division: %s", graphName.c_str());
-            if (task::LoadingContext::Get()) { task::LoadingContext::Get()->ReportFailure("DivisionGraph invalid division: " + graphName); }
-            return;
-        }
-        m_handles[handleName].handle.resize(total);
-
-        // 取得した情報から画像分割読み込み
-        if (LoadDivGraph(fpath.string().c_str(), total, col, row, m_divW, m_divH, m_handles[handleName].handle.data()) == -1)
-        {
-            ErrorLogFmtAdd("DivisionGraph load start failed: %s", graphName.c_str());
-            m_handles.erase(handleName);
-            if (task::LoadingContext::Get()) { task::LoadingContext::Get()->ReportFailure("DivisionGraph load start failed: " + graphName); }
-            return;
-        }
-
-        // ワーカーは共有コンテナーに触れず、ハンドルの値コピーだけを待つ
-        std::vector<int> handleCopy = m_handles[handleName].handle;
-        auto task = [handleCopy, handleName, graphName]()
-            {
-                // 非同期読み込み完了待ち(分割分のハンドルの完了状況を見る)
-                for (int h : handleCopy)
-                {
-                    if (!WaitAsyncLoad(h))
-                    {
-                        ErrorLogFmtAdd("DivisionGraph async load failed: %s", graphName.c_str());
-                        throw std::runtime_error("DivisionGraph async load failed: " + graphName);
-                    }
-                }
-            };
-
-        // 非同期読み込み中ならタスクに登録
-        if (task::LoadingContext::Get())
-        {
-            task::LoadingContext::Get()->AddTask(task::GRAPH, task);
-        }
-        else
-        {
-            task();
-        }
+        if (pending->Ready(true)) commit();
     }
 
     void DivisionGraph::DeleteHandle(std::string name)
     {
-        //ハンドルを検索して削除
         auto it = m_handles.find(name);
-        if (it == m_handles.end())
-        {
-            return;
-        }
-
-        for (int i = 0; i < it->second.handle.size(); ++i)
-        {
-            DeleteGraph(it->second.handle[i]);
-        }
-
+        if (it == m_handles.end()) return;
+        for (int handle : it->second.handle) DeleteGraph(handle);
         m_handles.erase(it);
     }
 }

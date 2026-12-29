@@ -93,18 +93,20 @@ export namespace asset
         /// アニメーション取得
         /// </summary>
         /// <param name="animName">取得するアニメーション</param>
-        /// <returns>取得対象のアニメーション</returns>
+        /// <returns>次の画像交換・削除まで借用する配列と定義。未登録なら配列は空。</returns>
         const std::pair<int*, AnimationDef> GetAnim(const std::string& animName) const
         {
-            if (m_animations.find(animName) != m_animations.end())
-            {
-                return m_animations.at(animName);
-            }
-            return {};
+            const auto it = m_animations.find(animName);
+            if (it == m_animations.end()) return {};
+            const auto& [key, definition] = it->second;
+            auto* frames = m_divGraph->GetHandle(key);
+            auto result = definition;
+            if (frames && result.endFrame == 0) result.endFrame = m_divGraph->GetTotalDiv(key);
+            return { frames, result };
         }
 
     private:
         std::unique_ptr<DivisionGraph> m_divGraph; // 分割画像の管理を担当するクラス
-        std::unordered_map<std::string, std::pair<int*, AnimationDef>> m_animations;  // アニメーション群
+        std::unordered_map<std::string, std::pair<std::string, AnimationDef>> m_animations;  // アニメーション群
     };
 }
