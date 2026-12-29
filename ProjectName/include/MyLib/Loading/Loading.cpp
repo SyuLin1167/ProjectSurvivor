@@ -57,18 +57,28 @@ namespace task
 
 	void Loading::AddGraphTask(std::function<bool()> ready, std::function<void()> commit)
 	{
-		if (m_graphs.empty())
+		Schedule(GRAPH, m_graphs, { std::move(ready), std::move(commit) });
+	}
+
+	void Loading::AddSoundTask(std::function<bool()> ready, std::function<void()> commit)
+	{
+		Schedule(SOUND, m_sounds, { std::move(ready), std::move(commit) });
+	}
+
+	void Loading::Schedule(Level level, MainStage& stage, MainTask task)
+	{
+		if (stage.tasks.empty())
 		{
-			// 画像数によらず待機タスクは一つ。中断時は PumpMain を待たずに終了する。
-			AddTask(GRAPH, [this]() {
-				m_graphActive.store(true);
-				while (!m_graphDone.load() && !m_cancel.load() && !m_failed.load())
+			// 予約数によらず待機タスクは一つ。中断時は PumpMain を待たずに終了する。
+			AddTask(level, [this, &stage]() {
+				stage.active.store(true);
+				while (!stage.done.load() && !m_cancel.load() && !m_failed.load())
 				{
 					std::this_thread::sleep_for(std::chrono::milliseconds(1));
 				}
 			});
 		}
-		m_graphs.push_back({ std::move(ready), std::move(commit) });
+		stage.tasks.push_back(std::move(task));
 	}
 
 	void Loading::Run()
@@ -129,16 +139,22 @@ namespace task
 			RunTask(commit);
 		}
 
-		if (!m_graphActive.load() || m_graphDone.load() || HasFailed()) return;
+		PumpStage(m_graphs);
+		PumpStage(m_sounds);
+	}
+
+	void Loading::PumpStage(MainStage& stage)
+	{
+		if (!stage.active.load() || stage.done.load() || HasFailed()) return;
 		// 同名の再読込も要求順に確定する。登録は次の PumpMain まで保留できる。
-		for (auto& graph : m_graphs)
+		for (auto& item : stage.tasks)
 		{
-			if (!graph.commit) continue;
+			if (!item.commit) continue;
 			try
 			{
-				if (!graph.ready()) return;
-				PostToMain(std::move(graph.commit));
-				graph = {};
+				if (!item.ready()) return;
+				PostToMain(std::move(item.commit));
+				item = {};
 			}
 			catch (const std::exception& error)
 			{
@@ -146,7 +162,7 @@ namespace task
 				return;
 			}
 		}
-		m_graphDone.store(true);
+		stage.done.store(true);
 	}
 
 	void Loading::RunTask(const std::function<void()>& task)

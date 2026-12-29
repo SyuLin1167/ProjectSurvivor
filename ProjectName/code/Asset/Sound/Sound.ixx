@@ -5,9 +5,7 @@ import <unordered_map>;
 import <string>;
 
 import Asset.AssetBase;
-import Asset.DivisionGraph;
 export import Asset.SoundDef;
-import MyLib.Math.Vector2;
 
 /// <summary>
 /// アセット関連
@@ -27,6 +25,8 @@ export namespace asset
         /// コンストラクタ
         /// </summary>
         Sound() = default;
+        Sound(const Sound&) = delete;
+        Sound& operator=(const Sound&) = delete;
 
         /// <summary>
         /// デストラクタ
@@ -57,27 +57,25 @@ export namespace asset
         /// <summary>
         /// ハンドル削除
         /// </summary>
-        /// <param name="name">削除するサウンド名</param>
+        /// <param name="soundName">削除するサウンド名</param>
         void DeleteHandle(std::string soundName) override;
 
         /// <summary>
         /// サウンド削除
         /// </summary>
-        /// <param name="animName">削除するサウンド名</param>
+        /// <param name="soundName">削除するサウンド名</param>
         void DeleteSound(const std::string& soundName);
 
         /// <summary>
         /// サウンド取得
         /// </summary>
-        /// <param name="animName">取得するアニメーション</param>
-        /// <returns>取得対象のアニメーション</returns>
+        /// <param name="soundName">取得するサウンド名</param>
+        /// <returns>定義のコピーと次の交換・削除まで借用する番号。未取得なら -1。</returns>
         const SoundInfo GetSound(const std::string& soundName) const
         {
-            if (m_sounds.find(soundName) != m_sounds.end())
-            {
-                return m_sounds.at(soundName);
-            }
-            return {};
+            const auto it = m_sounds.find(soundName);
+            if (it == m_sounds.end()) return {};
+            return it->second;
         }
 
     private:
@@ -89,6 +87,13 @@ export namespace asset
             int handle = -1;    // ハンドル
             SoundDef soundDef;  // サウンド定義
         };
+        /// <summary>読み込み成功時だけ音声と定義を公開する。</summary>
+        /// <param name="name">登録キー。</param>
+        /// <param name="file">SEまたはBGMのファイル名。</param>
+        /// <param name="async">LoadingContextがあるとき登録を予約するか。</param>
+        /// <param name="definition">呼び出し中にコピーする定義。省略時は登録済み定義を引き継ぐ。</param>
+        void Load(const std::string& name, const std::string& file, bool async, const SoundDef* definition = nullptr);
+
         std::unordered_map<std::string, SoundInfo> m_sounds;  // サウンド群
     };
 }

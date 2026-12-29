@@ -57,6 +57,11 @@ export namespace task
         /// <param name="commit">完了後の登録。中断時は実行せず破棄する。</param>
         void AddGraphTask(std::function<bool()> ready, std::function<void()> commit);
 
+        /// <summary>SOUND段階の完了確認と登録をRun前にメインスレッドで予約する。</summary>
+        /// <param name="ready">音声が使用可能なら真。失敗時は例外で通知する。</param>
+        /// <param name="commit">登録処理。中断時は実行せず破棄する。</param>
+        void AddSoundTask(std::function<bool()> ready, std::function<void()> commit);
+
         /// <summary>
         /// タスクの登録(登録のみで実行はしない。メインスレッド専用)
         /// </summary>
@@ -127,14 +132,30 @@ export namespace task
         /// </summary>
         void Execute();
 
-        struct GraphTask
+        struct MainTask
         {
             std::function<bool()> ready;
             std::function<void()> commit;
         };
-        std::vector<GraphTask> m_graphs; // メインスレッド専用。ワーカーは段階の同期だけを行う。
-        std::atomic<bool> m_graphActive{ false };
-        std::atomic<bool> m_graphDone{ false };
+        /// <summary>各段階の予約はメイン専用。ワーカーは開始と完了の同期だけを行う。</summary>
+        struct MainStage
+        {
+            std::vector<MainTask> tasks;
+            std::atomic<bool> active{ false };
+            std::atomic<bool> done{ false };
+        };
+        MainStage m_graphs;
+        MainStage m_sounds;
+
+        /// <summary>段階ごとに一つの待機タスクを使い、予約順を保つ。</summary>
+        /// <param name="level">実行段階。</param>
+        /// <param name="stage">このLoadingが所有する段階別の予約。</param>
+        /// <param name="task">メインスレッドで処理する確認と登録。</param>
+        void Schedule(Level level, MainStage& stage, MainTask task);
+
+        /// <summary>完了した予約をメインキューへ移す。</summary>
+        /// <param name="stage">確認する段階。</param>
+        void PumpStage(MainStage& stage);
 
         /// <summary>
         /// 1タスクを例外安全に実行
