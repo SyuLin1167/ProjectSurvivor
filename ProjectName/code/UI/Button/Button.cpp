@@ -4,7 +4,6 @@
 module UI.Button;
 
 import MyLib.Math.Vector2;
-import MyLib.MouseStatus;
 import <string>;
 
 using namespace math;
@@ -20,84 +19,24 @@ namespace ui
 
     Button::~Button() = default;
 
-    void Button::Update()
+    bool Button::HitTest(Vector2i point) const
     {
-        // 不可視・無効な操作には入力を渡さない。
-        if (!IsVisible() || !m_enabled)
-        {
-            return;
-        }
-
-        // 座標とサイズを更新
-        m_def->buttonRect.pos = m_pos;
-        m_def->buttonRect.size = m_size;
-
-        // マウス座標取得
-        const Vector2i& mousePos = input::MouseStatus::GetMousePos();
-
-        // ボタンのイベントを実施
-        if (m_def->buttonRect.IsInside({ mousePos.x, mousePos.y }))
-        {
-            if (m_def->onHover)
-            {
-                m_def->onHover();
-            }
-            OnClick();
-            OnReleased();
-        }
+        return IsVisible() && !m_transparent &&
+            shape::Rect{ m_pos, m_size }.IsInside({ float(point.x), float(point.y) });
     }
 
     void Button::Draw()
     {
-        // 不可視なら描画不要
-        if (!IsVisible())
-        {
-            return;
-        }
-
-        // 無効な操作は同じ配置で灰色表示し、利用可能な操作と区別する。
-        auto color = m_def->color;
-        if (!m_enabled) color = GetColor(85, 85, 85);
-        // ボタン描画
-        DrawBoxAA(m_def->buttonRect.pos.x, m_def->buttonRect.pos.y,
-            m_def->buttonRect.pos.x + m_def->buttonRect.size.x, m_def->buttonRect.pos.y + m_def->buttonRect.size.y,
-            color, true);
-
-        // テキスト描画
-        DrawString(static_cast<int>(m_def->buttonRect.pos.x + 8),
-            static_cast<int>(m_def->buttonRect.pos.y + 8),
-            m_def->text.c_str(), GetColor(0, 0, 0));
+        if (!IsVisible()) return;
+        const auto end = m_pos + m_size;
+        const auto color = m_enabled ? m_def->color : GetColor(85, 85, 85);
+        DrawBoxAA(m_pos.x, m_pos.y, end.x, end.y, color, true);
+        // 選択と一時状態を別々の枠で表す。無効色は常に優先する。
+        if (m_enabled && m_selected)
+            DrawBoxAA(m_pos.x, m_pos.y, end.x, end.y, GetColor(255, 210, 90), false, 2.0f);
+        if (m_enabled && (m_hovered || m_pressed))
+            DrawBoxAA(m_pos.x + 2, m_pos.y + 2, end.x - 2, end.y - 2,
+                m_pressed ? GetColor(50, 65, 85) : GetColor(245, 245, 245), false);
+        DrawString(int(m_pos.x + 8), int(m_pos.y + 8), m_def->text.c_str(), GetColor(0, 0, 0));
     }
-
-    void Button::OnClick()
-    {
-        // クリック状態チェック
-        if (input::MouseStatus::CheckClick(MOUSE_INPUT_LEFT, CLICK_ON_PRESS))
-        {
-            // クリック時イベント実行
-            if (m_def->onClicked)
-            {
-                m_def->onClicked();
-            }
-            m_onClicked = true;
-        }
-    }
-
-    void Button::OnReleased()
-    {
-        // クリック解除状態チェック
-        if (m_onClicked)
-        {
-            if (input::MouseStatus::CheckClick(MOUSE_INPUT_LEFT, CLICK_ON_RELEASE))
-            {
-                // クリック解除時イベント実行
-                if (m_def->onReleased)
-                {
-                    m_def->onReleased();
-                }
-                m_onClicked = false;
-            }
-        }
-    }
-
 }

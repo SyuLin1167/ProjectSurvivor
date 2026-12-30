@@ -49,7 +49,7 @@ export namespace ui
         /// 表示設定
         /// </summary>
         /// <param name="visible">表示状態</param>
-        void SetVisible(bool visible)
+        virtual void SetVisible(bool visible)
         {
             m_visible = visible;
         }
@@ -90,6 +90,16 @@ export namespace ui
         /// 描画処理
         /// </summary>
         virtual void Draw() {}
+
+        /// <summary>大きい値を手前に描く。同じ値では生成順を保つ。</summary>
+        /// <param name="layer">画面内の描画層。</param>
+        void SetLayer(int layer) { m_layer = layer; }
+        /// <summary>描画と入力に共通の層を取得する。</summary>
+        /// <returns>未指定なら0。</returns>
+        int Layer() const { return m_layer; }
+
+    private:
+        int m_layer = 0;
 
     protected:
         Vector2f m_pos;     // 位置

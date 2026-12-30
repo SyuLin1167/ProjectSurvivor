@@ -202,3 +202,11 @@ Graph と DivisionGraph は通常画像1枚または分割全枠を [PendingGrap
 - メインスレッドの確認・登録処理だけが一時所有を共有する。中断時はワーカー終了後、未実行の予約を破棄し、WaitHandleASyncLoad 後も有効な番号だけ DeleteSoundMem する。DxLib が無効化した失敗分は再削除しない。
 - AddSound のファイル省略は定義だけの更新。DeleteHandle は番号を -1 に戻して定義を残し、DeleteSound は項目も消す。GetSound の番号は交換・削除までの借用で、AudioSource は操作ごとに取得する。単発SEの複製は再生終了時にDxLibが削除し、再生または自動削除設定に失敗した場合は呼び出し側が回収する。
 - 登録先の Sound は予約より長く生存させる。Execution 終了時はシーンと Loading を破棄してから AppCtx の AssetManager が登録済み音声を解放し、最後に Library が DxLib_End を呼ぶ。
+
+## 共通UIと入力の寿命（F1-01）
+
+SceneManager が MouseStatus に毎フレームの取得を依頼する。非アクティブ時と Replace・Push・Pop 時は入力世代を進め、復帰後に全ボタンが離れるまで配送を止める。休止中の UIManager も次の更新で世代差から捕捉を破棄する。
+
+- シーンは操作中の UIManager だけを更新する。Title の確認画面のように管理器が別の場合も背面に入力を渡さない。単一管理器では SetModalLayer で操作可能な最下層を指定し、解除は std::nullopt を渡す。
+- UIManager はレイヤー昇順、同層は生成順に描画する。逆順で最初に当たった Button だけが入力を受ける。無効は背面を遮り、非表示・透過は通す。Button は描画と判定で現在の位置・サイズを共有し、選択はホバーと独立して保持する。
+- 押下で SetOnClicked、同じ世代の対象を捕捉したまま解放したときだけ SetOnReleased を呼ぶ。領域離脱、前面対象の交代、非表示、無効化、削除、モーダル変更で取消。走査後にコールバックをコピーして同期実行し、ホバー通知後も ID を再検査する。シーンを越えるイベントキューは持たず、購入や遷移はシーンが判断する。

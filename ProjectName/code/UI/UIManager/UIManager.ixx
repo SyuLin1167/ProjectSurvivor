@@ -8,6 +8,7 @@ import <queue>;
 import <vector>;
 import <cstdint>;
 import <algorithm>;
+import <optional>;
 
 /// <summary>
 /// UI関連
@@ -19,6 +20,7 @@ export namespace ui
     /// </summary>
     export struct UIElementID
     {
+        bool operator==(const UIElementID&) const = default;
         uint32_t index;          // インデックス
         uint16_t generation;     // 生成世代
     };
@@ -51,6 +53,7 @@ export namespace ui
             auto element = std::make_unique<T>(std::forward<Args>(args)...);
             UIElementID id = CreateID();
             m_elements[id.index] = std::move(element);
+            m_order.push_back(id);
             return id;
         }
 
@@ -58,7 +61,7 @@ export namespace ui
         /// UI要素を取得
         /// </summary>
         /// <param name="id">検索する要素の識別子</param>
-        /// <returns>UI要素の識別子</returns>
+        /// <returns>破棄またはClearまでの借用。無効ならnullptr。</returns>
         UIBase* GetElement(const UIElementID& id)
         {
             if (!IsValid(id))
@@ -89,6 +92,10 @@ export namespace ui
         /// </summary>
         void Update();
 
+        /// <summary>指定層より背面の入力を遮断する。切り替え時は押下を引き継がない。</summary>
+        /// <param name="layer">モーダルの最下層。解除時はnullopt。</param>
+        void SetModalLayer(std::optional<int> layer);
+
         /// <summary>
         /// 描画処理
         /// </summary>
@@ -100,6 +107,19 @@ export namespace ui
         /// </summary>
         /// <returns>生成されたUI要素の識別子</returns>
         UIElementID CreateID();
+
+        /// <summary>作成順を基準に描画層で安定ソートする。</summary>
+        /// <returns>この走査だけで使うID列。</returns>
+        std::vector<UIElementID> Ordered();
+
+        /// <summary>押下とホバーを解除する。選択状態は維持する。</summary>
+        void CancelPointer();
+
+        std::vector<UIElementID> m_order;
+        std::optional<UIElementID> m_capture;
+        std::optional<int> m_modalLayer;
+        uint64_t m_epoch = 0;
+        uint64_t m_serial = 0;
 
         /// <summary>
         /// IDスロット(サイズは減らず、採番カウンターを兼ねる)
