@@ -1,0 +1,5 @@
+Compiled/
+.vs/
+*.user
+Log.txt
+*.sln*
