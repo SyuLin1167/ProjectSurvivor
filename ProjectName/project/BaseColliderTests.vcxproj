@@ -7,7 +7,7 @@
     <IntDir>$(ProjectDir)..\..\.verification\collider-obj\</IntDir>
     <OutDir>$(ProjectDir)..\..\.verification\</OutDir>
     <TestEntry>BaseColliderTests</TestEntry>
-    <TestEntry Condition="'$(TestSuite)'=='MovementTests' Or '$(TestSuite)'=='BaseMotionTests'">$(TestSuite)</TestEntry>
+    <TestEntry Condition="'$(TestSuite)'=='MovementTests' Or '$(TestSuite)'=='BaseMotionTests' Or '$(TestSuite)'=='UIInputTests'">$(TestSuite)</TestEntry>
     <TargetName>$(TestEntry)</TargetName>
     <TargetFileName>$(TargetName)$(TargetExt)</TargetFileName>
     <TargetPath>$(OutDir)$(TargetFileName)</TargetPath>
@@ -15,7 +15,7 @@
   <ItemGroup>
     <ClCompile Remove="..\code\main.cpp" />
     <ClCompile Include="..\..\Tests\$(TestEntry).cpp">
-      <AdditionalOptions>/source-charset:utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions Condition="'$(TestSuite)'!='UIInputTests'">/source-charset:utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
   </ItemGroup>
   <ItemDefinitionGroup>

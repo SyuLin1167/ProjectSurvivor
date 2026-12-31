@@ -7,8 +7,6 @@ namespace input
 {
     MouseStatus::MouseStatus()
     {
-        GetMousePoint((int*)&mousePos.x, (int*)&mousePos.y);
-
         // 使用するクリックボタンの初期化
         const int buttons[] =
         {
@@ -23,15 +21,42 @@ namespace input
         }
     }
 
-    void MouseStatus::UpdateMouseState()
+    void MouseStatus::UpdateMouseState(bool active)
     {
-        GetMousePoint(&Instance().mousePos.x, &Instance().mousePos.y);
-        Instance().UpdateClickStateImpl();
+        Vector2i position{};
+        GetMousePoint(&position.x, &position.y);
+        ApplySample(position, GetMouseInput(), active);
     }
 
-    void MouseStatus::UpdateClickStateImpl()
+    void MouseStatus::CancelInput()
     {
-        int mouseState = GetMouseInput();
+        auto& frame = Instance().m_frame;
+        ++frame.epoch;
+        frame.blocked = true;
+        frame.pressed = frame.released = frame.down = false;
+    }
+
+    void MouseStatus::ApplySample(Vector2i position, int buttons, bool active)
+    {
+        auto& mouse = Instance();
+        auto& frame = mouse.m_frame;
+        mouse.mousePos = frame.position = position;
+        ++frame.serial;
+        mouse.UpdateClickStateImpl(buttons);
+        if (!active) CancelInput();
+        if (frame.blocked)
+        {
+            // 復帰後の解放フレームでは決定を発生させない。
+            if (active && buttons == 0) frame.blocked = false;
+            return;
+        }
+        frame.down = (buttons & MOUSE_INPUT_LEFT) != 0;
+        frame.pressed = CheckClick(MOUSE_INPUT_LEFT, CLICK_ON_PRESS);
+        frame.released = CheckClick(MOUSE_INPUT_LEFT, CLICK_ON_RELEASE);
+    }
+
+    void MouseStatus::UpdateClickStateImpl(int mouseState)
+    {
 
         //キーのステータスを一通り切り替える
         for (auto& click : clickData)

@@ -40,7 +40,7 @@ namespace scene
         const bool active = GetActiveFlag() != 0;
         FrameRate::CalcFrameRate(active);
         KeyStatus::UpdateKeyState();
-        MouseStatus::UpdateMouseState();
+        MouseStatus::UpdateMouseState(active);
         // 入力は停止中も更新する。dt=0でも初回攻撃は可能なのでシーン更新自体を止める。
         m_pendingCmd = std::monostate{};
         if (!active || FrameRate::GetDeltaTime() <= 0) return;
@@ -77,6 +77,7 @@ namespace scene
                     auto next = cmd.build ? cmd.build() : nullptr;
                     if (next)
                     {
+                        MouseStatus::CancelInput();
                         m_nowScene.push(next);
                         m_nowScene.top()->Init();
                         FrameRate::ResetSimulationTime();
@@ -92,6 +93,7 @@ namespace scene
                         {
                             m_nowScene.pop();
                         }
+                        MouseStatus::CancelInput();
                         m_nowScene.push(next);
                         m_nowScene.top()->Init();
                         FrameRate::ResetSimulationTime();
@@ -100,6 +102,7 @@ namespace scene
                 else if constexpr (std::is_same_v<T, CmdPop>)
                 {
                     // 最後のシーンを残し、待機時間を復帰先へ持ち越さない。
+                    if (m_nowScene.size() > 1) MouseStatus::CancelInput();
                     PopOverlay(m_nowScene);
                 }
                 else if constexpr (std::is_same_v<T, CmdQuit>)

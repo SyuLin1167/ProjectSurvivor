@@ -101,3 +101,24 @@ msbuild ProjectName\project\BaseColliderTests.vcxproj /p:Configuration=Debug /p:
 - 関連PRのマージ前に最新mainを取り込み、共有APIの全呼び出しと競合解消結果を確認して、x64 Debug本体ビルド・既存回帰を実行する。承認後にmainが進んだ場合は影響範囲を再確認する。
 - マージ後はorigin/mainを取得し、実際のマージSHAを対象に同じ本体ビルド・回帰を再実行する。SHA・構成・結果・未検証項目を関連Issue/PRへ記録してから統合確認済みとする。
 - 失敗時は後続の配布判断を止め、最小修正を別Issue/PRで提出する。修正PRの成功だけでmainの成功とせず、修正マージ後にも確認する。既存BaseColliderTestsを使用し、専用テスト基盤は増やさない。
+
+## UI入力回帰（F1-01）
+
+本体の x64 Debug 構築後、リポジトリ直下の Developer PowerShell で実行する。既存テストプロジェクトを使うため他の TestSuite とは順にビルドする。引数なしは入力サンプルによる判定テスト。--scenes はさらに DxLib の非表示ウィンドウでシーンを検査する。ログと ui-test-campaign.json を隔離するためコピー先で実行する。
+
+```powershell
+msbuild ProjectName/project/BaseColliderTests.vcxproj /p:Configuration=Debug /p:Platform=x64 /p:TestSuite=UIInputTests
+if ($LASTEXITCODE) { throw 'Build failed' }
+.\.verification\UIInputTests.exe
+if ($LASTEXITCODE) { throw 'UI test failed' }
+$run = New-Item -ItemType Directory -Path ".verification/ui-$([guid]::NewGuid())"
+Copy-Item .verification/UIInputTests.exe $run.FullName
+Copy-Item ProjectName/resources $run.FullName -Recurse
+Push-Location $run.FullName
+try {
+    .\UIInputTests.exe --scenes
+    if ($LASTEXITCODE) { throw 'Scene test failed' }
+} finally { Pop-Location }
+```
+
+PASS と終了コード 0 を確認し、シーン試験ではコピー先 Log.txt 末尾の残存量も確認する。実マウス操作や OS のフォーカス切替は対象外。
