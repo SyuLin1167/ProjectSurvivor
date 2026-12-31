@@ -16,8 +16,8 @@ export namespace scene
         QuestSelect();
         /// <summary>追加初期化は不要。</summary>
         void Init() override {}
-        /// <summary>選択・出発・戻るを受け付ける。読込失敗は安全に終了する。</summary>
-        /// <returns>Loading、Title、終了または継続コマンド。</returns>
+        /// <summary>選択・出発・戻るを受け付ける。読込失敗は野営地へ戻す。</summary>
+        /// <returns>Loading、野営地への復帰または継続コマンド。</returns>
         SceneCmd Update() override;
         /// <summary>一覧と選択中依頼の効果を描画する。</summary>
         void Draw() override;

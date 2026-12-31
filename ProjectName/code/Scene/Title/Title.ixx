@@ -21,21 +21,21 @@ export namespace scene
         /// <summary>タイトル・保存状態・必要なら上書き確認を描画する。</summary>
         void Draw() override;
         /// <summary>記録を再読込して継続する。未保存実績があれば先に保存を再試行する。</summary>
-        /// <returns>成功時はQuestSelect、不正記録・保存失敗時は待機。</returns>
+        /// <returns>成功時は野営地の読み込み、不正記録・保存失敗時は待機。</returns>
         SceneCmd ContinueGame();
         /// <summary>既存記録があれば確認へ進み、不存在なら初期記録を保存する。</summary>
-        /// <returns>新規開始完了ならQuestSelect、確認待ちなら待機。</returns>
+        /// <returns>新規開始完了なら野営地の読み込み、確認待ちなら待機。</returns>
         SceneCmd RequestNewGame();
         /// <summary>上書き確認へ回答する。取消時はメモリとファイルを変更しない。</summary>
         /// <param name="accepted">新しい攻略記録への置換を確定する場合true。</param>
-        /// <returns>保存成功時はQuestSelect、それ以外は待機。</returns>
+        /// <returns>保存成功時は野営地の読み込み、それ以外は待機。</returns>
         SceneCmd ConfirmNewGame(bool accepted);
         /// <summary>確認ダイアログの表示状態を返す。</summary>
         /// <returns>回答待ちならtrue。</returns>
         bool Confirming() const { return m_confirming; }
     private:
         /// <summary>新規開始を保存し、成功時だけ依頼選択へ進む。</summary>
-        /// <returns>保存成功時はQuestSelect、失敗時は待機。</returns>
+        /// <returns>保存成功時は野営地の読み込み、失敗時は待機。</returns>
         SceneCmd StartNew();
         /// <summary>通常ボタンの入力履歴を破棄し、継続可否を読込状態に合わせる。</summary>
         void RefreshButtons();
