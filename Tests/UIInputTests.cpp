@@ -1,4 +1,5 @@
 ﻿#include <DxLib.h>
+#include <psapi.h>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -250,7 +251,7 @@ namespace
     }
 
     /// <summary>実際のバックバッファを記録し、情報表示中の背面操作も検査する。</summary>
-    void InspectCamp(scene::SceneBase& camp)
+    void InspectCamp(scene::SceneBase& camp, bool probeSheets)
     {
         auto capture = [&](int x, int y, const char* file) {
             MouseStatus::ApplySample({x,y}, 0, true);
@@ -265,6 +266,20 @@ namespace
         capture(480,300,"Caravan.png");
         Click(camp,480,300);
         capture(0,0,"CaravanInfo.png");
+        if (probeSheets)
+        {
+            // 試験専用の最前面シートは (0,200) から80×90。パネル外の画素が更新されること。
+            const auto sample = [] { return GetPixel(60,660); };
+            const auto initial = sample();
+            const auto start = GetNowCount();
+            while (sample() == initial && GetNowCount() - start < 1500)
+            {
+                Require(ProcessMessage() == 0, "modal message pump");
+                WaitTimer(16);
+                camp.Draw();
+            }
+            Require(sample() != initial, "camp animation during modal");
+        }
         Require(std::holds_alternative<std::monostate>(Click(camp,1300,750)), "modal map");
         Click(camp,960,660);
         capture(600,690,"Guard.png");
@@ -282,7 +297,7 @@ namespace
     }
 
     /// <summary>シーンごとのクリックを実際のハンドラへ送り、本番の攻略記録から分離する。</summary>
-    void VerifyScenes()
+    void VerifyScenes(int expectedGraphs)
     {
         using gameSystem::AppCtx;
         AppCtx::Campaign() = campaign::CampaignSession(std::filesystem::absolute("ui-test-campaign.json"));
@@ -296,7 +311,7 @@ namespace
         title.reset();
         auto camp = LoadCamp(next);
         Require(dynamic_cast<scene::BaseCamp*>(camp.get()) && AppCtx::Campaign().Progress().Cleared("pilgrim"), "continue camp");
-        InspectCamp(*camp);
+        InspectCamp(*camp, expectedGraphs == 171);
         auto back = Click(*camp,70,70);
         camp.reset();
         title = std::dynamic_pointer_cast<scene::Title>(std::get<scene::CmdReplace>(back).build());
@@ -304,9 +319,21 @@ namespace
         Click(*title,900,825);
         next = Click(*title,800,590);
         title.reset();
+        const int before = GetGraphNum();
+        // デバイスメモリとは区別して、同じ新規開始地点でプロセスのPrivateUsageを記録する。
+        const auto privateBytes = [] {
+            PROCESS_MEMORY_COUNTERS_EX info{};
+            Require(GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&info),
+                sizeof(info)) != 0, "process memory");
+            return static_cast<long long>(info.PrivateUsage);
+        };
+        const auto memoryBefore = privateBytes();
         camp = LoadCamp(next);
         Require(dynamic_cast<scene::BaseCamp*>(camp.get()) && AppCtx::Campaign().Progress().cleared.empty(), "new camp");
         const int baseline = GetGraphNum();
+        std::cout << "Camp handles=" << baseline - before
+                  << " private bytes delta=" << privateBytes() - memoryBefore << std::endl;
+        Require(baseline - before == expectedGraphs, "camp loaded graph count");
         std::shared_ptr<scene::QuestSelect> quests;
         for (int i = 0; i <= 10; ++i)
         {
@@ -315,13 +342,13 @@ namespace
             quests = std::dynamic_pointer_cast<scene::QuestSelect>(std::get<scene::CmdReplace>(next).build());
             Require(quests != nullptr, "map to quest");
             camp.reset();
-            Require(GetGraphNum() == baseline - 18, "camp layers released");
+            Require(GetGraphNum() == before, "camp layers released");
             if (i == 10) break;
             next = Click(*quests,1040,800);
             quests.reset();
             camp = LoadCamp(next);
         }
-        std::cout << "Camp graphs: " << baseline << " x 10, released 18 each\n";
+        std::cout << "Camp graphs: " << baseline << " x 10, released " << expectedGraphs << " each\n";
         Click(*quests, 800, 485);
         Require(std::holds_alternative<std::monostate>(Click(*quests, 810, 800)), "locked quest");
         Click(*quests, 800, 420);
@@ -360,12 +387,24 @@ namespace
 
 int main(int argc, char** argv) try
 {
+    // 100msの直前・境界・複数周回を整数マイクロ秒で検証する。
+    for (int count : {16,32})
+    {
+        const scene::CampTiming timing{100,count};
+        const long long cycle = 100000LL * count;
+        Require(timing.Frame(0) == 0 && timing.Frame(99999) == 0 && timing.Frame(100000) == 1, "camp tick");
+        Require(timing.Frame(cycle-1) == count-1 && timing.Frame(cycle) == 0, "camp loop");
+        for (int fps : {30,60,120})
+            for (int i = 0; i <= fps * 8; ++i)
+                Require(timing.Frame(i * 1000000LL / fps) == (i * 10 / fps) % count, "camp clock");
+    }
     VerifyCapture();
     VerifyPriority();
     VerifyLifetime();
     std::cout << "PASS: capture, priority, callback lifetime\n";
     const bool missing = argc == 2 && std::string(argv[1]) == "--camp-failure";
-    if (missing || (argc == 2 && std::string(argv[1]) == "--scenes"))
+    const bool sheets = argc == 2 && std::string(argv[1]) == "--camp-sheets";
+    if (missing || sheets || (argc == 2 && std::string(argv[1]) == "--scenes"))
     {
         gameSystem::Window::Init();
         SetAlwaysRunFlag(TRUE);
@@ -384,7 +423,7 @@ int main(int argc, char** argv) try
                 title->Draw();
                 ScreenFlip();
             }
-            else VerifyScenes();
+            else VerifyScenes(sheets ? 171 : 18);
         }
         catch (...)
         {

@@ -1,0 +1,12 @@
+{
+  "frameMs": 100,
+  "tracks": {
+    "Flame":        { "frames": 16 },
+    "Sparks":       { "frames": 32 },
+    "Firelight":    { "frames": 16 },
+    "Core":         { "frames": 32 },
+    "CaravanLight": { "frames": 16 },
+    "TentLight":    { "frames": 32 },
+    "MapLight":     { "frames": 16 }
+  }
+}
