@@ -6,6 +6,21 @@ import <vector>;
 
 export namespace scene
 {
+    /// <summary>全環境層を同じ時刻から再生する。端数は蓄積せず毎回開始時刻から求める。</summary>
+    struct CampTiming
+    {
+        int frameMs;
+        int frames;
+
+        /// <summary>描画枚数に依存しない分割画像の添字を返す。</summary>
+        /// <param name="elapsedUs">野営地の初期化完了からの経過マイクロ秒。</param>
+        /// <returns>先頭を0とした現在のコマ番号。</returns>
+        int Frame(long long elapsedUs) const
+        {
+            return static_cast<int>((elapsedUs / (1000LL * frameMs)) % frames);
+        }
+    };
+
     /// <summary>遠征外の固定画面。戦闘オブジェクトを生成・更新しない。</summary>
     class BaseCamp final : public SceneBase
     {
@@ -32,7 +47,19 @@ export namespace scene
             std::string label;
             int x, y;
         };
-        std::vector<std::string> m_layers;
+        struct Layer
+        {
+            std::string id;
+            std::string file;
+            int x = 0, y = 0, width = 640, height = 360;
+            CampTiming timing{1, 1};
+            std::string key;
+            bool Animated() const { return timing.frames > 1; }
+        };
+        /// <summary>描画順を固定したまま対象層の読込元と配置を切り替える。</summary>
+        void ConfigureLayers();
+        std::vector<Layer> m_layers;
+        long long m_startedUs = 0;
         std::vector<Target> m_targets;
         std::vector<std::string> m_health;
         std::string m_attack;

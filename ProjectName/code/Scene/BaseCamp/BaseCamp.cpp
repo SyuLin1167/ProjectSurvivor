@@ -11,6 +11,7 @@ import Scene.LoadingScene;
 import Scene.Title;
 import Scene.QuestSelect;
 import Asset.Graph;
+import Asset.Animation;
 import MyLib.File.FileSystem;
 import MyLib.MouseStatus;
 import MyLib.Shape.Rect;
@@ -76,11 +77,81 @@ namespace scene
         return CmdReplace{ [] {
             return std::make_shared<LoadingScene>(LoadPolicy::DONE | LoadPolicy::RETURN_TITLE, [] {
                 auto camp = std::make_shared<BaseCamp>();
-                for (const auto& file : camp->m_layers)
-                    AppCtx::AssetMgr().LoadAsync<asset::Graph>(file, file);
+                auto& assets = AppCtx::AssetMgr();
+                for (const auto& layer : camp->m_layers)
+                {
+                    if (layer.Animated())
+                    {
+                        // 分割数は非同期登録後の実画像から取得し、定義との不一致を検出する。
+                        asset::AnimationDef def{};
+                        def.name = layer.key;
+                        def.startFrame = 0;
+                        def.endFrame = 0;
+                        def.animationSpeed = 1000.f / layer.timing.frameMs;
+                        assets.Fetch<asset::Animation>()->CreateAnim(def);
+                        assets.LoadAsync<asset::Animation>(layer.key, layer.file, layer.width, layer.height);
+                    }
+                    else assets.LoadAsync<asset::Graph>(layer.key, layer.file);
+                }
                 return camp;
             });
         } };
+    }
+
+    void BaseCamp::ConfigureLayers()
+    {
+        auto& files = AppCtx::FileSystem();
+        const auto animation = files.jsonIO.Load(files.GetDataDir() / "BaseCamp_Animation");
+        const auto& tracks = animation.at("tracks");
+        const auto number = [](const nlohmann::json& value, int low, int high) {
+            if (!value.is_number_integer() || value < low || value > high)
+                throw std::runtime_error("BaseCamp: invalid animation integer");
+            return value.get<int>();
+        };
+        const int frameMs = number(animation.at("frameMs"), 1, 60000);
+        if (!tracks.is_object() || tracks.size() != 7)
+            throw std::runtime_error("BaseCamp: expected seven environment tracks");
+        for (const auto id : {"Flame","Sparks","Firelight","Core","CaravanLight","TentLight","MapLight"})
+            if (!tracks.contains(id)) throw std::runtime_error("BaseCamp: missing environment track");
+
+        int found = 0;
+        for (auto& entry : m_layers)
+        {
+            const auto& id = entry.id;
+            if (!tracks.contains(id)) continue;
+
+            ++found;
+            const auto& track = tracks.at(id);
+            const int frames = number(track.at("frames"), 2, 256);
+            // sheet 未指定は v0.2 静止層。指定後の欠落や不正は静止画で隠さない。
+            if (!track.contains("sheet"))
+            {
+                if (track.size() != 1) throw std::runtime_error("BaseCamp: incomplete sheet");
+                continue;
+            }
+            const auto& sheet = track.at("sheet");
+            const auto name = sheet.at("file").get<std::string>();
+            if (name.find_first_of("/\\:") != std::string::npos || !name.ends_with(".png"))
+                throw std::runtime_error("BaseCamp: invalid sheet name");
+            entry.file = "BaseCamp/Sheets/" + name;
+            entry.x = number(sheet.at("x"), 0, 639);
+            entry.y = number(sheet.at("y"), 0, 359);
+            entry.width = number(sheet.at("width"), 1, 640 - entry.x);
+            entry.height = number(sheet.at("height"), 1, 360 - entry.y);
+            entry.timing = {frameMs, frames};
+
+            // DivisionGraph は端数を切り捨てるので、分割前に余りと総数を検査する。
+            int w = 0, h = 0;
+            const auto path = files.Resolve("assets://" + entry.file).string();
+            if (GetImageSize_File(path.c_str(), &w, &h) < 0 || w <= 0 || h <= 0 ||
+                w % entry.width || h % entry.height || 1LL * (w / entry.width) * (h / entry.height) != frames)
+                throw std::runtime_error("BaseCamp: sheet grid mismatch " + name);
+        }
+        if (found != 7) throw std::runtime_error("BaseCamp: layout missing environment layer");
+        const auto& flame = tracks.at("Flame");
+        const auto& light = tracks.at("Firelight");
+        if (flame.at("frames") != light.at("frames") || flame.contains("sheet") != light.contains("sheet"))
+            throw std::runtime_error("BaseCamp: Flame and Firelight must share a cycle");
     }
 
     BaseCamp::BaseCamp()
@@ -92,13 +163,19 @@ namespace scene
         m_layers.resize(18);
         for (const auto& layer : layout.at("Layers"))
         {
-            auto& path = m_layers.at(layer.at("DrawOrder").get<size_t>());
+            auto& entry = m_layers.at(layer.at("DrawOrder").get<size_t>());
+            const auto id = layer.at("ID").get<std::string>();
             const auto file = layer.at("File").get<std::string>();
-            if (!path.empty() || file.find("..") != std::string::npos || !file.starts_with("Layers/"))
+            if (!entry.id.empty() || file.find("..") != std::string::npos || !file.starts_with("Layers/"))
                 throw std::runtime_error("BaseCamp: invalid layer");
-            path = "BaseCamp/" + file;
+            if (id.empty() || std::any_of(m_layers.begin(), m_layers.end(),
+                [&](const auto& other) { return other.id == id; }))
+                throw std::runtime_error("BaseCamp: duplicate or empty layer ID");
+            entry.id = id;
+            entry.key = "BaseCamp/" + id;
+            entry.file = "BaseCamp/" + file;
         }
-
+        ConfigureLayers();
         const auto attack = combat::PlayerAttackConfig::FromJson(files.jsonIO.Load(files.GetDataDir() / "PlayerAttackConfig"));
         m_attack = std::format("攻撃力 {:g}    射程 {:g} u    攻撃間隔 {:g} 秒", attack.Damage, attack.Range, attack.Interval);
         // 出発前には遠征中の実HPは存在しないため、依頼ごとの開始値を表示する。
@@ -139,18 +216,31 @@ namespace scene
 
     BaseCamp::~BaseCamp()
     {
-        for (const auto& file : m_layers) AppCtx::AssetMgr().DeleteHandle<asset::Graph>(file);
+        for (const auto& layer : m_layers)
+        {
+            if (layer.Animated()) AppCtx::AssetMgr().Fetch<asset::Animation>()->DeleteAnim(layer.key);
+            else AppCtx::AssetMgr().DeleteHandle<asset::Graph>(layer.key);
+        }
     }
 
     void BaseCamp::Init()
     {
-        for (const auto& file : m_layers)
+        m_startedUs = GetNowHiPerformanceCount();
+        for (const auto& layer : m_layers)
         {
+            if (layer.Animated())
+            {
+                auto [frames, def] = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(layer.key);
+                if (frames && def.endFrame == layer.timing.frames) continue;
+                ErrorLogFmtAdd("BaseCamp: invalid animation %s", layer.file.c_str());
+                m_invalid = true;
+                return;
+            }
             int w = 0, h = 0;
-            const int handle = AppCtx::AssetMgr().Fetch<asset::Graph>()->GetHandle(file);
+            const int handle = AppCtx::AssetMgr().Fetch<asset::Graph>()->GetHandle(layer.key);
             if (handle < 0 || GetGraphSize(handle, &w, &h) < 0 || w != 640 || h != 360)
             {
-                ErrorLogFmtAdd("BaseCamp: invalid layer %s", file.c_str());
+                ErrorLogFmtAdd("BaseCamp: invalid layer %s", layer.file.c_str());
                 m_invalid = true;
                 return;
             }
@@ -180,9 +270,23 @@ namespace scene
         const auto view = View::Current();
         const int previous = GetDrawMode();
         SetDrawMode(DX_DRAWMODE_NEAREST);
-        for (const auto& file : m_layers)
-            DrawExtendGraph(view.left, view.top, view.left + view.width, view.top + view.height,
-                AppCtx::AssetMgr().Fetch<asset::Graph>()->GetHandle(file), TRUE);
+        // 一度だけ採時して全層を同期。情報表示中も描画時刻から同じ周期で再生する。
+        const auto elapsed = GetNowHiPerformanceCount() - m_startedUs;
+        for (const auto& layer : m_layers)
+        {
+            int handle = -1;
+            if (layer.Animated())
+            {
+                // 配列は描画時だけ借用し、シーンやフレームを越えて保持しない。
+                const auto [frames, def] = AppCtx::AssetMgr().Fetch<asset::Animation>()->GetAnim(layer.key);
+                if (!frames || def.endFrame != layer.timing.frames) continue;
+                handle = frames[layer.timing.Frame(elapsed)];
+            }
+            else handle = AppCtx::AssetMgr().Fetch<asset::Graph>()->GetHandle(layer.key);
+            DrawExtendGraph(view.left + layer.x * view.width / 640, view.top + layer.y * view.height / 360,
+                view.left + (layer.x + layer.width) * view.width / 640,
+                view.top + (layer.y + layer.height) * view.height / 360, handle, TRUE);
+        }
         SetDrawMode(previous);
         view.Box(12,12,80,20,0x222034);
         view.Label(52,17,"タイトルへ");

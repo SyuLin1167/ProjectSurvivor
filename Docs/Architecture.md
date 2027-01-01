@@ -220,3 +220,13 @@ SceneManager が MouseStatus に毎フレームの取得を依頼する。非ア
 - シーンは操作中の UIManager だけを更新する。Title の確認画面のように管理器が別の場合も背面に入力を渡さない。単一管理器では SetModalLayer で操作可能な最下層を指定し、解除は std::nullopt を渡す。
 - UIManager はレイヤー昇順、同層は生成順に描画する。逆順で最初に当たった Button だけが入力を受ける。無効は背面を遮り、非表示・透過は通す。Button は描画と判定で現在の位置・サイズを共有し、選択はホバーと独立して保持する。
 - 押下で SetOnClicked、同じ世代の対象を捕捉したまま解放したときだけ SetOnReleased を呼ぶ。領域離脱、前面対象の交代、非表示、無効化、削除、モーダル変更で取消。走査後にコールバックをコピーして同期実行し、ホバー通知後も ID を再検査する。シーンを越えるイベントキューは持たず、購入や遷移はシーンが判断する。
+
+## 野営地の環境層（F1-03 準備）
+
+[BaseCamp_Animation.json](../ProjectName/resources/data/BaseCamp_Animation.json) は時間と差し替え元だけを定義する。DrawOrder・入力・ツールチップは v0.2 の配置を参照する。正式シート到着までは全層を静止画で表示する。
+
+- frameMs は全層共通の正整数ミリ秒（1〜60000）。初期値100。各 frames は分割数（2〜256）。Flame・Firelight・CaravanLight・MapLight は16枚で1.6秒、Sparks・Core・TentLight は32枚で3.2秒。Flame と Firelight は同時に切り替え、同一枚数とする。明滅の位相差は原画のコマ順をそのまま使う。
+- tracks の各IDに sheet がなければ Graph を使う。指定時は同名静止層を読み込まず、Animation 経由で DivisionGraph に登録する。例として sheet に {"file":"Flame.png","x":293,"y":194,"width":50,"height":61} を指定できる。数値は原画の不透明領域から求めた参考値で、正式版では素材担当の余白込みの値を使う。
+- file は assets/BaseCamp/Sheets 直下の PNG 名。x,y は640×360内の左上、width,height は1コマの整数px。左上から横優先の等寸グリッドで端数・空きセルなし。シートの幅・高さと分割数をロード前に確認する。不一致・欠落は読み込み失敗として Title へ戻す。別形式の納品時は事前に照合する。
+- Init 時点を起点に Draw ごとに一度だけ経過μsを求め、各層は整数除算と剰余でコマを選ぶ。フレーム落ち時は途中を飛ばし、モーダル中も時計は進む。非アクティブからの復帰時も経過時間を含む。非同期登録後の配列は描画中のみ借用し、退場時に DeleteAnim で定義と分割画像を解除する。オブジェクトの更新や個別の Animator は追加しない。
+- UIInputTests.exe を構築してからリポジトリ直下で PowerShell 7 から [Tests/RunCampAnimationTests.ps1](../Tests/RunCampAnimationTests.ps1) を実行。静止・試験用格子・シート欠落を別コピーで実行する。背景画像を分割するため見た目は評価対象外。試験の MapLight は最前面の (0,200) に置いてパネル外の画素変化を確認する。正式素材の位置・外観・メモリ・動画は到着後に再検証する。
