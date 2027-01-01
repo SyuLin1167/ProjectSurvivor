@@ -7,11 +7,21 @@ E5 終了時点（c20a7ac）の構造に R3-02 の描画分離と R3-03 の遷�
 [SceneManager](../ProjectName/code/Scene/SceneManager/SceneManager.cpp) は入力更新 → 最上位シーンの Update → レイヤー描画 → ChangeScene の順。遷移要求を返したフレームも旧シーンを描く。
 
 ```text
-Title → QuestSelect → LoadingScene → Play
+Title → LoadingScene → BaseCamp ⇄ QuestSelect → LoadingScene → Play
+BaseCamp → Title / QuestSelect の Back → LoadingScene → BaseCamp
+Result → LoadingScene → BaseCamp（Camp）または同じ依頼の Play（Retry）
 Play → LevelUp → Pop で同じ Play に復帰
 Play → Relay → Advance → LoadingScene → 次区間の Play
 Play → Result（最終成功・敗北） / Title（中断・生成失敗からの復帰）
 ```
+
+### 野営地（F1-02）
+
+[BaseCamp](../ProjectName/code/Scene/BaseCamp/BaseCamp.cpp) は出発前の固定画面。戦闘や遠征を生成せず、依頼別の開始HP・最大HPと護衛者の基礎攻撃設定を入場時に読む。依頼受注は QuestSelect、記録は CampaignSession のまま。
+
+- Start は LoadingScene の DONE と RETURN_TITLE を指定。Graph の登録前は PendingGraphs、登録後は AssetManager 配下の Graph が所有し、退場時に画面専用の18キーを解除する。失敗時は失敗した読み込みキューを閉じてから Title を構築し、野営地の再読み込みを行わない。
+- [配置](../ProjectName/resources/data/BaseCamp_Layout.json) の Layers を DrawOrder 順に、640×360 の同一原点から Nearest で描画する。DxLib の描画先に内接する16:9の左上を引き、内部解像度へ切り捨て変換。領域外を無効とし、HitRect の右下は含めない。UIManager には変換済みの入力コピーを渡す。
+- 通常の矩形描画は使わず、Button のホバー結果と TooltipPosition から案内を表示。モーダル中はレイヤー1の閉じる操作のみ。F1-S04 の描画追加時も判定と配送を再利用できる。
 
 [Play](../ProjectName/code/Scene/Play/Play.cpp) の Start は依頼解禁を確認し成長を新設、Continue は遠征状態を受け取る。Phase1Config は現役の世界設定。alphaCombat は敵構成・画像・戦利品にも影響する。登録後の Init はオブジェクト初期化、成長適用、カメラ更新、時間リセットの順。
 

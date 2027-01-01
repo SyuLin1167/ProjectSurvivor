@@ -13,6 +13,7 @@ import MyLib.Shape.Rect;
 import MyLib.MouseStatus;
 import Scene.SceneBase;
 import Scene.Title;
+import Scene.BaseCamp;
 import Scene.Play;
 import GameSystem.FrameRate;
 import Scene.QuestSelect;
@@ -229,6 +230,57 @@ namespace
         }
     }
 
+    /// <summary>野営地の実ロードを待つ。失敗時はタイトルを返す。</summary>
+    std::shared_ptr<scene::SceneBase> LoadCamp(scene::SceneCmd cmd)
+    {
+        auto loading = std::get<scene::CmdReplace>(cmd).build();
+        MouseStatus::CancelInput();
+        const auto start = GetNowCount();
+        for (;;)
+        {
+            Require(ProcessMessage() == 0 && GetNowCount() - start < 30000, "camp timeout");
+            auto result = loading->Update();
+            if (std::holds_alternative<std::monostate>(result)) continue;
+            auto screen = std::get<scene::CmdReplace>(result).build();
+            loading.reset();
+            screen->Init();
+            MouseStatus::ApplySample({0,0}, 0, true);
+            return screen;
+        }
+    }
+
+    /// <summary>実際のバックバッファを記録し、情報表示中の背面操作も検査する。</summary>
+    void InspectCamp(scene::SceneBase& camp)
+    {
+        auto capture = [&](int x, int y, const char* file) {
+            MouseStatus::ApplySample({x,y}, 0, true);
+            Require(std::holds_alternative<std::monostate>(camp.Update()), "unexpected camp transition");
+            ClearDrawScreen();
+            camp.Draw();
+            Require(SaveDrawScreenToPNG(0,0,1920,1080,file) == 0, "camp screenshot");
+        };
+        capture(0,0,"Camp.png");
+
+        capture(1300,750,"Map.png");
+        capture(480,300,"Caravan.png");
+        Click(camp,480,300);
+        capture(0,0,"CaravanInfo.png");
+        Require(std::holds_alternative<std::monostate>(Click(camp,1300,750)), "modal map");
+        Click(camp,960,660);
+        capture(600,690,"Guard.png");
+        Click(camp,600,690);
+        capture(0,0,"GuardInfo.png");
+        Require(std::holds_alternative<std::monostate>(Click(camp,70,70)), "modal title");
+        Click(camp,960,660);
+        Require(std::holds_alternative<std::monostate>(Click(camp,551*3,750)), "map right edge");
+        Require(std::holds_alternative<std::monostate>(Click(camp,1300,276*3)), "map bottom edge");
+        MouseStatus::ApplySample({1300,750}, MOUSE_INPUT_LEFT, true);
+        camp.Update();
+        MouseStatus::ApplySample({1300,750}, MOUSE_INPUT_LEFT, false);
+        MouseStatus::ApplySample({1300,750}, 0, true);
+        Require(std::holds_alternative<std::monostate>(camp.Update()), "focus return");
+    }
+
     /// <summary>シーンごとのクリックを実際のハンドラへ送り、本番の攻略記録から分離する。</summary>
     void VerifyScenes()
     {
@@ -239,10 +291,37 @@ namespace
         Click(*title, 900, 825);
         Require(std::holds_alternative<std::monostate>(Click(*title, 900, 900)), "modal exit blocked");
         Click(*title, 1030, 590);
+        AppCtx::Campaign().RecordClear("pilgrim");
         auto next = Click(*title, 900, 755);
-        auto quests = std::dynamic_pointer_cast<scene::QuestSelect>(std::get<scene::CmdReplace>(next).build());
-        Require(quests != nullptr, "continue");
         title.reset();
+        auto camp = LoadCamp(next);
+        Require(dynamic_cast<scene::BaseCamp*>(camp.get()) && AppCtx::Campaign().Progress().Cleared("pilgrim"), "continue camp");
+        InspectCamp(*camp);
+        auto back = Click(*camp,70,70);
+        camp.reset();
+        title = std::dynamic_pointer_cast<scene::Title>(std::get<scene::CmdReplace>(back).build());
+        Require(title != nullptr, "camp to title");
+        Click(*title,900,825);
+        next = Click(*title,800,590);
+        title.reset();
+        camp = LoadCamp(next);
+        Require(dynamic_cast<scene::BaseCamp*>(camp.get()) && AppCtx::Campaign().Progress().cleared.empty(), "new camp");
+        const int baseline = GetGraphNum();
+        std::shared_ptr<scene::QuestSelect> quests;
+        for (int i = 0; i <= 10; ++i)
+        {
+            Require(GetGraphNum() == baseline, "camp graph count");
+            next = Click(*camp,415*3,227*3);
+            quests = std::dynamic_pointer_cast<scene::QuestSelect>(std::get<scene::CmdReplace>(next).build());
+            Require(quests != nullptr, "map to quest");
+            camp.reset();
+            Require(GetGraphNum() == baseline - 18, "camp layers released");
+            if (i == 10) break;
+            next = Click(*quests,1040,800);
+            quests.reset();
+            camp = LoadCamp(next);
+        }
+        std::cout << "Camp graphs: " << baseline << " x 10, released 18 each\n";
         Click(*quests, 800, 485);
         Require(std::holds_alternative<std::monostate>(Click(*quests, 810, 800)), "locked quest");
         Click(*quests, 800, 420);
@@ -260,6 +339,20 @@ namespace
         auto carried = Depart(std::move(depart));
         Require(carried.materials == expected && carried.Section() == 2, "one purchase");
         auto result = std::make_shared<scene::Result>(scene::StageResult{}, carried);
+        auto home = LoadCamp(Click(*result,1010,620));
+        Require(dynamic_cast<scene::BaseCamp*>(home.get()), "result camp");
+        // 1280×800では上下40pxが余白。表示先変更後、地図机の左上は(830,494)。
+        const int surface = MakeScreen(1280,800,FALSE);
+        Require(surface >= 0 && SetDrawScreen(surface) == 0, "camp resize");
+        ClearDrawScreen();
+        home->Draw();
+        Require(SaveDrawScreenToPNG(0,0,1280,800,"Scaled.png") == 0, "scaled screenshot");
+        Require(std::holds_alternative<std::monostate>(Click(*home,45,30)), "letterbox");
+        Require(std::holds_alternative<std::monostate>(Click(*home,830,493)), "above map");
+        Require(std::holds_alternative<scene::CmdReplace>(Click(*home,830,494)), "scaled map");
+        Require(SetDrawScreen(DX_SCREEN_BACK) == 0 && DeleteGraph(surface) == 0, "restore screen");
+        home.reset();
+        result = std::make_shared<scene::Result>(scene::StageResult{}, carried);
         auto retry = Depart(Click(*result, 840, 620));
         Require(retry.materials == 0 && retry.Section() == 1, "retry");
     }
@@ -271,7 +364,8 @@ int main(int argc, char** argv) try
     VerifyPriority();
     VerifyLifetime();
     std::cout << "PASS: capture, priority, callback lifetime\n";
-    if (argc == 2 && std::string(argv[1]) == "--scenes")
+    const bool missing = argc == 2 && std::string(argv[1]) == "--camp-failure";
+    if (missing || (argc == 2 && std::string(argv[1]) == "--scenes"))
     {
         gameSystem::Window::Init();
         SetAlwaysRunFlag(TRUE);
@@ -279,7 +373,19 @@ int main(int argc, char** argv) try
         Require(DxLib_Init() == 0, "DxLib init");
         SetDrawScreen(DX_SCREEN_BACK);
         gameSystem::AppCtx::Activate();
-        try { VerifyScenes(); }
+        try
+        {
+            if (missing)
+            {
+                gameSystem::AppCtx::Campaign() = campaign::CampaignSession(std::filesystem::absolute("ui-test-campaign.json"));
+                auto title = LoadCamp(scene::BaseCamp::Start());
+                Require(dynamic_cast<scene::Title*>(title.get()), "missing camp returns title");
+                Require(std::holds_alternative<std::monostate>(title->Update()), "title remains usable");
+                title->Draw();
+                ScreenFlip();
+            }
+            else VerifyScenes();
+        }
         catch (...)
         {
             gameSystem::AppCtx::Deactivate();
@@ -289,7 +395,7 @@ int main(int argc, char** argv) try
         gameSystem::AppCtx::Deactivate();
         Require(GetASyncLoadNum() == 0, "pending loads");
         DxLib_End();
-        std::cout << "PASS: Title, QuestSelect, Relay, Result and Retry\n";
+        std::cout << (missing ? "PASS: missing camp returns title\n" : "PASS: Title, BaseCamp, QuestSelect, Relay, Result and Retry\n");
     }
     return 0;
 }

@@ -4,7 +4,7 @@
 
 module Scene.Result;
 
-import Scene.Title;
+import Scene.BaseCamp;
 import Quest.QuestText;
 import Scene.Play;
 import AppContext;
@@ -27,14 +27,14 @@ namespace scene
         m_hudManager.GetElement(heading)->SetPosition({x, 400});
         const auto status = m_hudManager.Create<ui::StageStatus>(m_result.health, m_result.progress, m_expedition.maxHealth);
         m_hudManager.GetElement(status)->SetPosition({x, 450});
-        const auto controls = m_hudManager.Create<ui::TextLabel>("Click Retry or Title");
+        const auto controls = m_hudManager.Create<ui::TextLabel>("Click Retry or Camp");
         m_hudManager.GetElement(controls)->SetPosition({x, 550});
         ui::ButtonDef retry("Retry", shape::Rect{{centerX - 160, 600}, {140, 50}}, GetColor(150, 180, 220));
         retry.onReleased = [this]() { m_toRetry = true; };
         m_hudManager.Create<ui::Button>(&retry);
-        ui::ButtonDef title("Title", shape::Rect{{centerX + 20, 600}, {140, 50}}, GetColor(150, 180, 220));
-        title.onReleased = [this]() { m_toTitle = true; };
-        m_hudManager.Create<ui::Button>(&title);
+        ui::ButtonDef camp("Camp", shape::Rect{{centerX + 20, 600}, {140, 50}}, GetColor(150, 180, 220));
+        camp.onReleased = [this]() { m_toCamp = true; };
+        m_hudManager.Create<ui::Button>(&camp);
         // 保存に失敗しても成功結果を失わせず、この画面から再試行できるようにする。
         if (gameSystem::AppCtx::Campaign().Dirty())
         {
@@ -61,10 +61,10 @@ namespace scene
             m_leaving = true;
             return Retry();
         }
-        if (m_toTitle)
+        if (m_toCamp)
         {
             m_leaving = true;
-            return CmdReplace{ []() { return std::make_shared<Title>(); } };
+            return BaseCamp::Start();
         }
         return std::monostate{};
     }

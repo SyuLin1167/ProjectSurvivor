@@ -94,13 +94,18 @@ namespace scene
         ErrorLogFmtAdd("Loading failed: %s", task::LoadingContext::Get()->FailureReason().c_str());
 
         // 戻り先なし・構築失敗は安全に終了し、未完成シーンへの遷移を避ける。
-        if (!m_holdScene || !m_nextScene)
+        if (!(m_policy & LoadPolicy::RETURN_TITLE) && (!m_holdScene || !m_nextScene))
         {
             return CmdQuit{};
         }
 
         // それ以外はタイトルへ戻る
-        return CmdReplace{ []() { return std::make_shared<Title>(); } };
+        return CmdReplace{ []() {
+            // 次シーンの構築は旧シーン破棄より先。失敗したキューにTitle画像を再登録させない。
+            SetUseASyncLoadFlag(false);
+            task::LoadingContext::Release();
+            return std::make_shared<Title>();
+        } };
     }
 
     SceneCmd LoadingScene::Update()

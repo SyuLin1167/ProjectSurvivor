@@ -1,7 +1,7 @@
 ﻿module;
 #include <DxLib.h>
 module Scene.QuestSelect;
-import Scene.Title;
+import Scene.BaseCamp;
 import Scene.Play;
 import Expedition.ExpeditionState;
 import Quest.QuestText;
@@ -42,14 +42,14 @@ namespace scene
             ui::ButtonDef depart("Start", shape::Rect{{760, 780}, {160, 50}}, GetColor(160, 178, 190));
             depart.onReleased = [this] { m_depart = true; };
             m_departButton = static_cast<ui::Button*>(m_ui.GetElement(m_ui.Create<ui::Button>(&depart)));
-            // 戻る操作は新しいTitleを作り、今回の選択を次回へ持ち越さない。
+            // 戻る操作は野営地に戻り、今回の選択を次回へ持ち越さない。
             ui::ButtonDef back("Back", shape::Rect{{1000, 780}, {160, 50}}, GetColor(160, 178, 190));
             back.onReleased = [this] { m_back = true; };
             m_ui.Create<ui::Button>(&back);
         }
         catch (const std::exception& error)
         {
-            // 読込途中のエラーをログへ残し、未完成の一覧を描画・操作せず終了する。
+            // 読込途中のエラーをログへ残し、未完成の一覧を描画・操作せず野営地へ戻す。
             ErrorLogFmtAdd("QuestSelect: %s", error.what());
             m_failed = true;
         }
@@ -57,14 +57,14 @@ namespace scene
 
     SceneCmd QuestSelect::Update()
     {
-        // 必須データが揃わなかった場合は、UI更新に入る前に終了する。
-        if (m_failed) return CmdQuit{};
+        // 必須データが揃わなかった場合は、UI更新に入る前に野営地へ戻す。
+        if (m_failed) return BaseCamp::Start();
         m_ui.Update();
         // ロック依頼も詳細は読めるが、出発ボタンと実際の遷移を同じ条件で止める。
         const bool unlocked = quest::IsUnlocked(m_quests[m_selected], gameSystem::AppCtx::Campaign().Progress());
         m_departButton->SetEnabled(unlocked);
         // 同じ更新で両要求を受けた場合は戻る操作を優先する。
-        if (m_back) return CmdReplace{ [] { return std::make_shared<Title>(); } };
+        if (m_back) return BaseCamp::Start();
         // 選択IDを値で渡し、新規Play側で依頼と基本設定を再読込する。
         if (m_depart && unlocked) return Play::Start(shared_from_this(), m_quests[m_selected].id);
         m_depart = false;

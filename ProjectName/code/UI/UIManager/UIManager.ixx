@@ -91,6 +91,9 @@ export namespace ui
         /// 更新処理
         /// </summary>
         void Update();
+        /// <summary>画面ごとの座標変換後も入力世代と押下状態を共有して配送する。</summary>
+        /// <param name="frame">同じフレームの入力値。座標のみ呼び出し側で変換可能。</param>
+        void Update(const input::PointerFrame& frame);
 
         /// <summary>指定層より背面の入力を遮断する。切り替え時は押下を引き継がない。</summary>
         /// <param name="layer">モーダルの最下層。解除時はnullopt。</param>

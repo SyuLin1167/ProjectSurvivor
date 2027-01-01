@@ -73,7 +73,11 @@ namespace ui
 
     void UIManager::Update()
     {
-        const auto frame = input::MouseStatus::Current();
+        Update(input::MouseStatus::Current());
+    }
+
+    void UIManager::Update(const input::PointerFrame& frame)
+    {
         if (m_epoch != frame.epoch || frame.blocked) CancelPointer();
         m_epoch = frame.epoch;
 

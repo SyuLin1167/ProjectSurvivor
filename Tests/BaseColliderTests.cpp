@@ -56,7 +56,7 @@ import <stack>;
 import Scene.Play;
 import Scene.Result;
 import Scene.Title;
-import Scene.QuestSelect;
+
 import Scene.StageState;
 import UI.PlayHud;
 import UI.DisplayElements;
@@ -2774,8 +2774,8 @@ void VerifyCampaign()
         require(std::holds_alternative<std::monostate>(title->ContinueGame()), "Missing save cannot continue");
         auto next = title->RequestNewGame();
         require(std::holds_alternative<scene::CmdReplace>(next) && !title->Confirming(), "First new game needs no overwrite");
-        require(std::dynamic_pointer_cast<scene::QuestSelect>(std::get<scene::CmdReplace>(next).build()) != nullptr,
-            "New game reaches QuestSelect");
+        require(std::dynamic_pointer_cast<scene::LoadingScene>(std::get<scene::CmdReplace>(next).build()) != nullptr,
+            "New game starts camp loading (destination checked by UIInputTests)");
     }
     const auto pilgrim = quest::FindQuest("pilgrim"), cargo = quest::FindQuest("cargo");
     require(quest::IsUnlocked(pilgrim, record.Progress()) && !quest::IsUnlocked(cargo, record.Progress()),

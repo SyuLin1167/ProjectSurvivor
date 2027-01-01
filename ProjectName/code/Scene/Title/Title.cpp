@@ -3,7 +3,7 @@
 module Scene.Title;
 import MyLib.Shape.Rect;
 import MyLib.Loading.LoadingContext;
-import Scene.QuestSelect;
+import Scene.BaseCamp;
 import Quest.QuestCatalog;
 import Asset.Graph;
 
@@ -56,7 +56,7 @@ namespace scene
         record.Load(quest::KnownIds());
         RefreshButtons();
         if (!record.Ready() || !record.Save()) return std::monostate{};
-        return CmdReplace{ [] { return std::make_shared<QuestSelect>(); } };
+        return BaseCamp::Start();
     }
 
     SceneCmd Title::RequestNewGame()
@@ -82,7 +82,7 @@ namespace scene
     SceneCmd Title::StartNew()
     {
         if (!AppCtx::Campaign().StartNew()) return std::monostate{};
-        return CmdReplace{ [] { return std::make_shared<QuestSelect>(); } };
+        return BaseCamp::Start();
     }
 
     SceneCmd Title::Update()

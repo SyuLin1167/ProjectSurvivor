@@ -194,6 +194,8 @@
     <ClCompile Include="..\code\Quest\QuestText.ixx" />
     <ClCompile Include="..\code\Scene\QuestSelect\QuestSelect.ixx" />
     <ClCompile Include="..\code\Scene\QuestSelect\QuestSelect.cpp" />
+    <ClCompile Include="..\code\Scene\BaseCamp\BaseCamp.ixx" />
+    <ClCompile Include="..\code\Scene\BaseCamp\BaseCamp.cpp" />
     <ClCompile Include="..\code\Scene\Play\StageState.ixx" />
     <ClCompile Include="..\code\Scene\Play\StageConfig.ixx" />
     <ClCompile Include="..\code\Object\Character\Player\PlayerAttackConfig.ixx" />

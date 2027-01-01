@@ -21,6 +21,7 @@ export namespace scene
     /// </summary>
     export enum LoadPolicy :int8_t
     {
+        RETURN_TITLE = 1 << 3,    // 直前画面を保持しない読み込みも失敗時はタイトルへ戻す。
         NONE = 0,               // なし
         COROUTINE = 1 << 0,     // コルーチン
         PROGRESS = 1 << 1,      // 進捗表示

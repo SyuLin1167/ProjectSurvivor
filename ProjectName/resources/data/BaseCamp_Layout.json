@@ -1,0 +1,195 @@
+{
+  "Version": "0.2",
+  "Canvas": [
+    640,
+    360
+  ],
+  "Scale": 3,
+  "Origin": "top-left",
+  "DrawAt": [
+    0,
+    0
+  ],
+  "Bounds": "XYWH, right and bottom exclusive",
+  "Layers": [
+    {
+      "ID": "Background",
+      "File": "Layers/BaseCamp_Background.png",
+      "DrawOrder": 0,
+      "Parent": null
+    },
+    {
+      "ID": "Ground",
+      "File": "Layers/BaseCamp_Ground.png",
+      "DrawOrder": 1,
+      "Parent": null
+    },
+    {
+      "ID": "Firelight",
+      "File": "Layers/BaseCamp_Firelight.png",
+      "DrawOrder": 2,
+      "Parent": "Flame"
+    },
+    {
+      "ID": "Tent",
+      "File": "Layers/BaseCamp_Tent.png",
+      "DrawOrder": 3,
+      "Parent": null
+    },
+    {
+      "ID": "Props",
+      "File": "Layers/BaseCamp_Props.png",
+      "DrawOrder": 4,
+      "Parent": null
+    },
+    {
+      "ID": "Caravan",
+      "File": "Layers/BaseCamp_Caravan.png",
+      "DrawOrder": 5,
+      "Parent": null
+    },
+    {
+      "ID": "Core",
+      "File": "Layers/BaseCamp_Core.png",
+      "DrawOrder": 6,
+      "Parent": "Caravan"
+    },
+    {
+      "ID": "Horses",
+      "File": "Layers/BaseCamp_Horses.png",
+      "DrawOrder": 7,
+      "Parent": null
+    },
+    {
+      "ID": "Stump",
+      "File": "Layers/BaseCamp_Stump.png",
+      "DrawOrder": 8,
+      "Parent": null
+    },
+    {
+      "ID": "Guard",
+      "File": "Layers/BaseCamp_Guard.png",
+      "DrawOrder": 9,
+      "Parent": null
+    },
+    {
+      "ID": "FirePit",
+      "File": "Layers/BaseCamp_FirePit.png",
+      "DrawOrder": 10,
+      "Parent": null
+    },
+    {
+      "ID": "Flame",
+      "File": "Layers/BaseCamp_Flame.png",
+      "DrawOrder": 11,
+      "Parent": "FirePit"
+    },
+    {
+      "ID": "Sparks",
+      "File": "Layers/BaseCamp_Sparks.png",
+      "DrawOrder": 12,
+      "Parent": "Flame"
+    },
+    {
+      "ID": "MapTable",
+      "File": "Layers/BaseCamp_MapTable.png",
+      "DrawOrder": 13,
+      "Parent": null
+    },
+    {
+      "ID": "CaravanLight",
+      "File": "Layers/BaseCamp_CaravanLight.png",
+      "DrawOrder": 14,
+      "Parent": "Caravan"
+    },
+    {
+      "ID": "Foreground",
+      "File": "Layers/BaseCamp_Foreground.png",
+      "DrawOrder": 15,
+      "Parent": null
+    },
+    {
+      "ID": "TentLight",
+      "File": "Layers/BaseCamp_TentLight.png",
+      "DrawOrder": 16,
+      "Parent": "Tent"
+    },
+    {
+      "ID": "MapLight",
+      "File": "Layers/BaseCamp_MapLight.png",
+      "DrawOrder": 17,
+      "Parent": "MapTable"
+    }
+  ],
+  "Targets": [
+    {
+      "ID": "Caravan",
+      "Action": "Upgrade",
+      "X": 74,
+      "Y": 20,
+      "Width": 183,
+      "Height": 170,
+      "HitRect": {
+        "X": 96,
+        "Y": 64,
+        "Width": 140,
+        "Height": 100
+      },
+      "Anchor": {
+        "X": 166,
+        "Y": 190
+      },
+      "DrawOrder": 5,
+      "TooltipPosition": {
+        "X": 168,
+        "Y": 49
+      }
+    },
+    {
+      "ID": "MapTable",
+      "Action": "Contracts",
+      "X": 400,
+      "Y": 194,
+      "Width": 174,
+      "Height": 132,
+      "HitRect": {
+        "X": 415,
+        "Y": 227,
+        "Width": 136,
+        "Height": 49
+      },
+      "Anchor": {
+        "X": 470,
+        "Y": 326
+      },
+      "DrawOrder": 13,
+      "TooltipPosition": {
+        "X": 488,
+        "Y": 185
+      }
+    },
+    {
+      "ID": "Guard",
+      "Action": "Status",
+      "X": 185,
+      "Y": 206,
+      "Width": 59,
+      "Height": 79,
+      "HitRect": {
+        "X": 185,
+        "Y": 206,
+        "Width": 59,
+        "Height": 79
+      },
+      "Anchor": {
+        "X": 206,
+        "Y": 269
+      },
+      "DrawOrder": 9,
+      "TooltipPosition": {
+        "X": 212,
+        "Y": 197
+      }
+    }
+  ]
+}

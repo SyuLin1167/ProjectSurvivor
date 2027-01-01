@@ -7,7 +7,7 @@ import Expedition.ExpeditionState;
 
 export namespace scene
 {
-    /// <summary>ゲーム参照を持たず、確定した結果とRetry・Titleの動線を表示する。</summary>
+    /// <summary>ゲーム参照を持たず、確定した結果とRetry・Campの動線を表示する。</summary>
     class Result final : public SceneBase
     {
     public:
@@ -18,7 +18,7 @@ export namespace scene
         /// <summary>結果は構築時に確定済みのため追加初期化は不要。</summary>
         void Init() override {}
         /// <summary>ゲーム更新をせず、結果画面の操作だけを受け付ける。</summary>
-        /// <returns>RetryのLoadingScene、Title、または継続コマンド。</returns>
+        /// <returns>RetryのLoadingScene、Camp、または継続コマンド。</returns>
         SceneCmd Update() override;
         /// @brief 同じ依頼で新しい試行への読み込みを要求する。
         /// @return Retryボタンが使用する遷移コマンド。
@@ -38,7 +38,7 @@ export namespace scene
         const expedition::ExpeditionState m_expedition;
         const StageResult m_result;
         bool m_toRetry = false;
-        bool m_toTitle = false;
+        bool m_toCamp = false;
         bool m_leaving = false;
         bool m_saveRequested = false; // 保存失敗時の再試行だけをUI走査後に行う。
     };
